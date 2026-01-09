@@ -1,57 +1,51 @@
-# EvoMaster: 1.0 开发版
+# EvoMaster: 1.0 Development Version
 
-EvoMaster 是一个用于迭代完成科学实验任务的 Agent 系统，主要针对 MLE、Phys、Embody 等科学实验场景。
+<p align="center">
+  【<a href="./README.md">English</a> | <a href="./README-zh.md">简体中文</a>】
+</p>
 
-## 项目架构
+EvoMaster is an agent system designed for iteratively completing scientific experiment tasks, focusing on scientific experiment scenarios such as MLE, Phys, Embody, etc.
 
-EvoMaster 采用三层架构设计：
+## 🏗️ Project Architecture
 
-- **agent**: 智能体组件（包含 Session、Tools）
-- **env**: 环境组件（集群调度、Docker 沙箱）
-- **skills**: 技能组件（Knowledge、Operator）
+- **agent**: Agent components (Session, Tools)
+    
+- **env**: Environment components (Cluster Scheduling, Docker Sandbox)
+    
+- **skills**: Skill components (Knowledge, Operator)
+    
 
-## 开发规范
+## 🛠️ Development Guidelines
 
-### 当前版本
+Currently developing on **`dev/1.0`** branch.
 
-当前开发版本：**1.0**，所有开发基于 `dev/1.0` 分支。
+### 1. Create Branch
 
-### 分支管理
+```bash
+git checkout dev/1.0
+git pull origin dev/1.0
+git checkout -b 1.0/your-name/feature-name
+```
 
-1. **创建个人分支**
-   ```bash
-   git checkout dev/1.0
-   git pull origin dev/1.0
-   git checkout -b 1.0/{your-name}/{feature-name}
-   ```
-   
-   示例：
-   ```bash
-   git checkout -b 1.0/yuzhu/agent
-   ```
+### 2. Commit Code
 
-2. **提交代码**
-   - Commit 消息格式：`[{your-name}] {commit内容}`
-   - 示例：
-     ```bash
-     git commit -m "[yuzhu] 添加 MLE Agent 实现"
-     ```
+```bash
+# Commit format: [{your-name}] {commit-message}
+git commit -m "[your-name] Add MLE Agent implementation"
+```
 
-3. **提交 PR 前准备**
-   - 先 fetch 最新的 `dev/1.0` 分支
-   - 在本地解决冲突并 merge
-   ```bash
-   git fetch origin dev/1.0
-   git merge origin/dev/1.0
-   # 解决冲突后
-   git commit -m "[{your-name}]: merge dev/1.0"
-   ```
+### 3. Sync and Submit Pull Request
 
-4. **提交 Pull Request**
-   - 推送个人分支到远程
-   ```bash
-   git push origin 1.0/{your-name}/{feature-name}
-   ```
-   - 在 Git 平台上创建 PR，目标分支选择 `dev/1.0`
-   - PR 标题格式：`[{your-name}] {功能描述}`
+Before submitting PR, make sure to sync the main branch and resolve conflicts:
 
+```bash
+git fetch origin dev/1.0
+git merge origin/dev/1.0
+
+# Commit after resolving conflicts (Merge Commit)
+git commit -m "[your-name] Merge dev/1.0"
+
+# Push to personal remote branch
+git push origin 1.0/your-name/feature-name
+```
+Finally, create PR on Git platform, select `dev/1.0` as the target branch. PR title format: `[{your-name}] {feature description}`
