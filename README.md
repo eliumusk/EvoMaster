@@ -1,4 +1,4 @@
-# EvoMaster
+# EvoMaster: 1.0 开发版
 
 EvoMaster 是一个用于迭代完成科学实验任务的 Agent 系统，主要针对 MLE、Phys、Embody 等科学实验场景。
 
