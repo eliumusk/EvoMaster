@@ -31,10 +31,10 @@ EvoMaster 采用三层架构设计：
    ```
 
 2. **提交代码**
-   - Commit 消息格式：`[{your-name}]: {commit内容}`
+   - Commit 消息格式：`[{your-name}] {commit内容}`
    - 示例：
      ```bash
-     git commit -m "[yuzhu]: 添加 MLE Agent 实现"
+     git commit -m "[yuzhu] 添加 MLE Agent 实现"
      ```
 
 3. **提交 PR 前准备**
@@ -53,5 +53,5 @@ EvoMaster 采用三层架构设计：
    git push origin 1.0/{your-name}/{feature-name}
    ```
    - 在 Git 平台上创建 PR，目标分支选择 `dev/1.0`
-   - PR 标题格式：`[{your-name}]: {功能描述}`
+   - PR 标题格式：`[{your-name}] {功能描述}`
 
