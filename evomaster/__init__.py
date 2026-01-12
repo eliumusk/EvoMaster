@@ -15,7 +15,7 @@ __version__ = "0.1.0"
 from evomaster.agent import (
     # Agent
     BaseAgent,
-    SimpleAgent,
+    Agent,
     AgentConfig,
     # Types
     Dialog,
@@ -33,14 +33,75 @@ from evomaster.agent import (
     create_default_registry,
 )
 
+# 从 utils 模块导出工具类和类型
+from evomaster.utils import (
+    # LLM
+    BaseLLM,
+    LLMConfig,
+    LLMResponse,
+    OpenAILLM,
+    AnthropicLLM,
+    create_llm,
+    # Types
+    MessageRole,
+    SystemMessage,
+    UserMessage,
+    AssistantMessage,
+    ToolMessage,
+    Message,
+    FunctionCall,
+    ToolCall,
+    FunctionSpec,
+    ToolSpec,
+    Dialog,
+    StepRecord,
+    Trajectory,
+    TaskInstance,
+)
+
+# 从 config 模块导出配置管理
+from evomaster.config import (
+    # 配置基类
+    BaseConfig,
+    # Env 配置
+    EnvConfig,
+    ClusterConfig,
+    ClusterPoolConfig,
+    DockerEnvConfig,
+    SchedulerConfig,
+    # Skill 配置
+    SkillConfig,
+    KnowledgeSkillConfig,
+    OperatorSkillConfig,
+    # 日志配置
+    LoggingConfig,
+    # 顶层配置
+    EvoMasterConfig,
+    # 配置管理器
+    ConfigManager,
+    get_config_manager,
+    load_config,
+    get_config,
+)
+
 __all__ = [
     # Agent
     "BaseAgent",
-    "SimpleAgent",
+    "Agent",
     "AgentConfig",
-    # Types
-    "Dialog",
+    # Types (from utils)
+    "MessageRole",
+    "SystemMessage",
+    "UserMessage",
+    "AssistantMessage",
+    "ToolMessage",
     "Message",
+    "FunctionCall",
+    "ToolCall",
+    "FunctionSpec",
+    "ToolSpec",
+    "Dialog",
+    "StepRecord",
     "Trajectory",
     "TaskInstance",
     # Session
@@ -52,4 +113,27 @@ __all__ = [
     "BaseTool",
     "ToolRegistry",
     "create_default_registry",
+    # Utils - LLM
+    "BaseLLM",
+    "LLMConfig",
+    "LLMResponse",
+    "OpenAILLM",
+    "AnthropicLLM",
+    "create_llm",
+    # Config
+    "BaseConfig",
+    "EnvConfig",
+    "ClusterConfig",
+    "ClusterPoolConfig",
+    "DockerEnvConfig",
+    "SchedulerConfig",
+    "SkillConfig",
+    "KnowledgeSkillConfig",
+    "OperatorSkillConfig",
+    "LoggingConfig",
+    "EvoMasterConfig",
+    "ConfigManager",
+    "get_config_manager",
+    "load_config",
+    "get_config",
 ]
