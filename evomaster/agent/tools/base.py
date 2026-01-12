@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from pydantic import BaseModel, ConfigDict
 
 if TYPE_CHECKING:
-    from evomaster.agent.types import FunctionSpec, ToolSpec
+    from evomaster.utils.types import FunctionSpec, ToolSpec
     from evomaster.agent.session import BaseSession
 
 
@@ -108,8 +108,8 @@ class BaseTool(ABC):
 
     def get_tool_spec(self) -> ToolSpec:
         """获取工具规格（用于 LLM function calling）"""
-        from evomaster.agent.types import FunctionSpec, ToolSpec
-        
+        from evomaster.utils.types import FunctionSpec, ToolSpec
+
         return ToolSpec(
             type="function",
             function=FunctionSpec(

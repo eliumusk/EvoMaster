@@ -1,2 +1,5 @@
 openhands/
 .cursor
+CLAUDE.md
+.claude
+__pycache__/

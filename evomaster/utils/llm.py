@@ -1,0 +1,365 @@
+"""EvoMaster LLM 接口封装
+
+提供统一的 LLM 调用接口，支持多种提供商。
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from abc import ABC, abstractmethod
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+from evomaster.utils.types import AssistantMessage, Dialog, FunctionCall, ToolCall
+
+
+class LLMConfig(BaseModel):
+    """LLM 配置"""
+    provider: Literal["openai", "anthropic"] = Field(description="LLM 提供商")
+    model: str = Field(description="模型名称")
+    api_key: str = Field(description="API Key，必须在配置中提供")
+    base_url: str | None = Field(default=None, description="API Base URL")
+    temperature: float = Field(default=0.7, ge=0.0, le=2.0, description="采样温度")
+    max_tokens: int | None = Field(default=None, description="最大生成 token 数")
+    timeout: int = Field(default=300, description="请求超时时间（秒）")
+    max_retries: int = Field(default=3, description="最大重试次数")
+    retry_delay: float = Field(default=1.0, description="重试延迟（秒）")
+
+
+class LLMResponse(BaseModel):
+    """LLM 响应"""
+    content: str | None = Field(default=None, description="生成的文本内容")
+    tool_calls: list[ToolCall] | None = Field(default=None, description="工具调用列表")
+    finish_reason: str | None = Field(default=None, description="结束原因")
+    usage: dict[str, int] = Field(default_factory=dict, description="Token 使用统计")
+    meta: dict[str, Any] = Field(default_factory=dict, description="其他元数据")
+
+    def to_assistant_message(self) -> AssistantMessage:
+        """转换为 AssistantMessage"""
+        return AssistantMessage(
+            content=self.content,
+            tool_calls=self.tool_calls,
+            meta={
+                "finish_reason": self.finish_reason,
+                "usage": self.usage,
+                **self.meta,
+            }
+        )
+
+
+class BaseLLM(ABC):
+    """LLM 基类
+
+    定义统一的 LLM 调用接口。
+    """
+
+    def __init__(self, config: LLMConfig):
+        """初始化 LLM
+
+        Args:
+            config: LLM 配置
+        """
+        self.config = config
+        self.logger = logging.getLogger(self.__class__.__name__)
+        self._setup()
+
+    def _setup(self) -> None:
+        """初始化设置，由子类实现"""
+        pass
+
+    @abstractmethod
+    def _call(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """调用 LLM API（子类实现）
+
+        Args:
+            messages: 消息列表（API 格式）
+            tools: 工具规格列表（API 格式）
+            **kwargs: 额外参数
+
+        Returns:
+            LLM 响应
+        """
+        pass
+
+    def query(
+        self,
+        dialog: Dialog,
+        **kwargs: Any,
+    ) -> AssistantMessage:
+        """查询 LLM
+
+        Args:
+            dialog: 对话对象
+            **kwargs: 额外参数（覆盖配置）
+
+        Returns:
+            助手消息
+        """
+        # 转换为 API 格式
+        messages = dialog.get_messages_for_api()
+        tools = self._convert_tools(dialog.tools) if dialog.tools else None
+
+        # 调用 API（带重试）
+        response = self._call_with_retry(messages, tools, **kwargs)
+
+        # 转换为 AssistantMessage
+        return response.to_assistant_message()
+
+    def _call_with_retry(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """带重试的调用
+
+        Args:
+            messages: 消息列表
+            tools: 工具列表
+            **kwargs: 额外参数
+
+        Returns:
+            LLM 响应
+        """
+        last_error = None
+
+        for attempt in range(self.config.max_retries):
+            try:
+                return self._call(messages, tools, **kwargs)
+            except Exception as e:
+                last_error = e
+                self.logger.warning(
+                    f"LLM call failed (attempt {attempt + 1}/{self.config.max_retries}): {e}"
+                )
+
+                if attempt < self.config.max_retries - 1:
+                    delay = self.config.retry_delay * (2 ** attempt)  # 指数退避
+                    time.sleep(delay)
+
+        # 所有重试失败
+        raise RuntimeError(f"LLM call failed after {self.config.max_retries} attempts") from last_error
+
+    def _convert_tools(self, tool_specs: list) -> list[dict[str, Any]]:
+        """转换工具规格为 API 格式
+
+        Args:
+            tool_specs: ToolSpec 列表
+
+        Returns:
+            API 格式的工具列表
+        """
+        return [spec.model_dump() for spec in tool_specs]
+
+
+class OpenAILLM(BaseLLM):
+    """OpenAI LLM 实现
+
+    支持 OpenAI API 和兼容接口（如 vLLM, Ollama 等）。
+    """
+
+    def _setup(self) -> None:
+        """设置 OpenAI 客户端"""
+        try:
+            from openai import OpenAI
+        except ImportError:
+            raise ImportError(
+                "OpenAI package not installed. Install with: pip install openai"
+            )
+
+        # API key 必须在配置中提供
+        if not self.config.api_key:
+            raise ValueError("OpenAI API key must be provided in config")
+
+        # 创建客户端
+        client_kwargs = {"api_key": self.config.api_key}
+        if self.config.base_url:
+            client_kwargs["base_url"] = self.config.base_url
+
+        self.client = OpenAI(**client_kwargs)
+
+    def _call(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """调用 OpenAI API"""
+        # 构建请求参数
+        request_params = {
+            "model": self.config.model,
+            "messages": messages,
+            "temperature": kwargs.get("temperature", self.config.temperature),
+            "timeout": kwargs.get("timeout", self.config.timeout),
+        }
+
+        if self.config.max_tokens:
+            request_params["max_tokens"] = kwargs.get("max_tokens", self.config.max_tokens)
+
+        if tools:
+            request_params["tools"] = tools
+            request_params["tool_choice"] = kwargs.get("tool_choice", "auto")
+
+        # 调用 API
+        response = self.client.chat.completions.create(**request_params)
+
+        # 解析响应
+        choice = response.choices[0]
+        message = choice.message
+
+        # 提取工具调用
+        tool_calls = None
+        if message.tool_calls:
+            tool_calls = [
+                ToolCall(
+                    id=tc.id,
+                    type="function",
+                    function=FunctionCall(
+                        name=tc.function.name,
+                        arguments=tc.function.arguments,
+                    )
+                )
+                for tc in message.tool_calls
+            ]
+
+        return LLMResponse(
+            content=message.content,
+            tool_calls=tool_calls,
+            finish_reason=choice.finish_reason,
+            usage={
+                "prompt_tokens": response.usage.prompt_tokens,
+                "completion_tokens": response.usage.completion_tokens,
+                "total_tokens": response.usage.total_tokens,
+            },
+            meta={
+                "model": response.model,
+                "response_id": response.id,
+            }
+        )
+
+
+class AnthropicLLM(BaseLLM):
+    """Anthropic LLM 实现
+
+    支持 Claude 系列模型。
+    """
+
+    def _setup(self) -> None:
+        """设置 Anthropic 客户端"""
+        try:
+            from anthropic import Anthropic
+        except ImportError:
+            raise ImportError(
+                "Anthropic package not installed. Install with: pip install anthropic"
+            )
+
+        # API key 必须在配置中提供
+        if not self.config.api_key:
+            raise ValueError("Anthropic API key must be provided in config")
+
+        # 创建客户端
+        client_kwargs = {"api_key": self.config.api_key}
+        if self.config.base_url:
+            client_kwargs["base_url"] = self.config.base_url
+
+        self.client = Anthropic(**client_kwargs)
+
+    def _call(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """调用 Anthropic API"""
+        # Anthropic 需要分离 system message
+        system_message = None
+        user_messages = []
+
+        for msg in messages:
+            if msg["role"] == "system":
+                system_message = msg["content"]
+            else:
+                user_messages.append(msg)
+
+        # 构建请求参数
+        request_params = {
+            "model": self.config.model,
+            "messages": user_messages,
+            "max_tokens": kwargs.get("max_tokens", self.config.max_tokens or 4096),
+            "temperature": kwargs.get("temperature", self.config.temperature),
+            "timeout": kwargs.get("timeout", self.config.timeout),
+        }
+
+        if system_message:
+            request_params["system"] = system_message
+
+        if tools:
+            request_params["tools"] = tools
+            request_params["tool_choice"] = kwargs.get("tool_choice", {"type": "auto"})
+
+        # 调用 API
+        response = self.client.messages.create(**request_params)
+
+        # 解析响应
+        content_text = None
+        tool_calls = None
+
+        for content in response.content:
+            if content.type == "text":
+                content_text = content.text
+            elif content.type == "tool_use":
+                if tool_calls is None:
+                    tool_calls = []
+                # Anthropic 的工具调用格式需要转换
+                import json
+                tool_calls.append(
+                    ToolCall(
+                        id=content.id,
+                        type="function",
+                        function=FunctionCall(
+                            name=content.name,
+                            arguments=json.dumps(content.input),
+                        )
+                    )
+                )
+
+        return LLMResponse(
+            content=content_text,
+            tool_calls=tool_calls,
+            finish_reason=response.stop_reason,
+            usage={
+                "prompt_tokens": response.usage.input_tokens,
+                "completion_tokens": response.usage.output_tokens,
+                "total_tokens": response.usage.input_tokens + response.usage.output_tokens,
+            },
+            meta={
+                "model": response.model,
+                "response_id": response.id,
+            }
+        )
+
+
+def create_llm(config: LLMConfig) -> BaseLLM:
+    """LLM 工厂函数
+
+    Args:
+        config: LLM 配置
+
+    Returns:
+        LLM 实例
+
+    Raises:
+        ValueError: 不支持的提供商
+    """
+    if config.provider == "openai":
+        return OpenAILLM(config)
+    elif config.provider == "anthropic":
+        return AnthropicLLM(config)
+    else:
+        raise ValueError(f"Unsupported LLM provider: {config.provider}")

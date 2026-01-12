@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
-    from .types import Dialog, Message
+    from evomaster.utils.types import Dialog, Message
 
 
 class TruncationStrategy(str, Enum):

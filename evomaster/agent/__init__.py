@@ -1,14 +1,14 @@
 """EvoMaster Agent 模块
 
 Agent 是 EvoMaster 的智能体组件，包含：
-- 类型定义（Message, Dialog, Trajectory）
+- 类型定义（Message, Dialog, Trajectory）- 从 utils 导入
 - 上下文管理（ContextManager）
 - Agent 基类和实现
 - Session（与 Env 交互的介质）
 - Tools（工具系统）
 """
 
-from .types import (
+from evomaster.utils.types import (
     Message,
     MessageRole,
     SystemMessage,
@@ -25,7 +25,7 @@ from .types import (
     TaskInstance,
 )
 from .context import ContextManager, ContextConfig, TruncationStrategy
-from .base import BaseAgent, AgentConfig, SimpleAgent
+from .agent import BaseAgent, Agent, AgentConfig
 
 # Session 子模块
 from .session import (
@@ -69,8 +69,8 @@ __all__ = [
     "TruncationStrategy",
     # Agent
     "BaseAgent",
+    "Agent",
     "AgentConfig",
-    "SimpleAgent",
     # Session
     "BaseSession",
     "SessionConfig",
