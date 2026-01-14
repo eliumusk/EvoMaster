@@ -97,7 +97,7 @@ class BaseAgent(ABC):
         Returns:
             执行轨迹
         """
-        from .types import Trajectory
+        from evomaster.utils.types import Trajectory
 
         self.logger.info(f"Starting task: {task.task_id}")
 
@@ -131,7 +131,7 @@ class BaseAgent(ABC):
         Args:
             task: 任务实例
         """
-        from .types import Trajectory
+        from evomaster.utils.types import Trajectory
 
         # 创建轨迹
         self.trajectory = Trajectory(
