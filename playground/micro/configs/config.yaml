@@ -1,0 +1,145 @@
+# Micro Pipeline 配置文件
+# 这是一个简化的配置，适用于基础演示和测试
+
+# ============================================
+# LLM 配置
+# ============================================
+llm:
+  # OpenAI 配置
+  openai:
+    provider: "openai"
+    model: "gpt-4o"
+    api_key: "${OPENAI_API_KEY}"  # 从环境变量读取
+    temperature: 0.7
+    max_tokens: 4096
+    timeout: 300
+    max_retries: 3
+    retry_delay: 1.0
+
+  # Anthropic (Claude) 配置
+  anthropic:
+    provider: "anthropic"
+    model: "claude-3-5-sonnet-20241022"
+    api_key: "${ANTHROPIC_API_KEY}"  # 从环境变量读取
+    temperature: 0.7
+    max_tokens: 4096
+    timeout: 300
+    max_retries: 3
+    retry_delay: 1.0
+
+  # 本地 vLLM 配置
+  local_vllm:
+    provider: "openai"
+    model: "Qwen/Qwen2.5-7B-Instruct"
+    api_key: "dummy"
+    base_url: "http://localhost:8000/v1"
+    temperature: 0.7
+    max_tokens: 4096
+    timeout: 300
+    max_retries: 3
+    retry_delay: 1.0
+
+  # 默认使用的 LLM
+  default: "openai"
+
+# ============================================
+# Agent 配置
+# ============================================
+agent:
+  max_turns: 50
+  llm: "openai"  # 使用的 LLM 配置名称
+
+  context:
+    max_tokens: 128000
+    truncation_strategy: "latest_half"
+    preserve_system_messages: true
+    preserve_recent_turns: 5
+
+# ============================================
+# Session 配置
+# ============================================
+session:
+  # Docker 会话配置
+  docker:
+    image: "python:3.11-slim"
+    working_dir: "/workspace"
+    memory_limit: "4g"
+    cpu_limit: 2.0
+    network_mode: "bridge"
+    timeout: 300
+    auto_remove: true
+
+  # 本地会话配置
+  local:
+    working_dir: "/tmp/evomaster"
+    timeout: 300
+
+# ============================================
+# Env 配置（环境管理）
+# ============================================
+env:
+  # 集群配置
+  cluster:
+    # Debug 池
+    debug_pool:
+      type: "cpu"
+      max_concurrent: 5
+      resource_limits:
+        cpu: 4
+        memory: "8g"
+
+    # 训练池
+    train_pool:
+      type: "gpu"
+      max_concurrent: 2
+      resource_limits:
+        gpu: 1
+        cpu: 8
+        memory: "32g"
+
+  # Docker 基础镜像
+  docker:
+    base_image: "evomaster/base:latest"
+    registry: "docker.io"
+    pull_policy: "if_not_present"
+
+  # 作业调度配置
+  scheduler:
+    type: "local"
+    queue_timeout: 3600
+    retry_failed: true
+    max_retries: 3
+
+# ============================================
+# Skill 配置
+# ============================================
+skill:
+  skill_dir: "./evomaster/skills"
+
+  knowledge:
+    retrieval:
+      enabled: true
+      embedding_model: "text-embedding-ada-002"
+      top_k: 5
+      similarity_threshold: 0.7
+
+  operator:
+    load_meta_info: true
+    lazy_load_full_info: true
+
+# ============================================
+# 日志配置
+# ============================================
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: null
+  console: true
+
+# ============================================
+# 其他配置
+# ============================================
+project_root: "."
+workspace: "./workspace"
+results_dir: "./results"
+debug: false
