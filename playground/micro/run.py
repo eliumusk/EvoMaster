@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """EvoMaster Micro Pipeline 运行入口
 
-提供命令行接口来运行 Micro Pipeline。
+提供命令行接口来运行 Micro Pipeline，配置从 config.yaml 读取。
 """
 
 from __future__ import annotations
@@ -10,11 +10,13 @@ import argparse
 import json
 import logging
 import sys
-from typing import Any
+from pathlib import Path
 
-from evomaster.agent import AssistantMessage, Dialog, ToolCall
+from evomaster.agent import AssistantMessage, Dialog
+from evomaster.config import ConfigManager
+from evomaster.utils import LLMConfig, create_llm
 
-from .pipeline import MicroPipeline, MicroPipelineConfig
+from .pipeline import MicroPipeline
 
 
 def setup_logging(level: str = "INFO") -> None:
@@ -25,66 +27,38 @@ def setup_logging(level: str = "INFO") -> None:
     )
 
 
-def create_openai_model_fn(
-    api_key: str,
-    model: str = "gpt-4o",
-    base_url: str | None = None,
-) -> callable:
-    """创建 OpenAI 兼容的模型函数
-    
+def get_llm_model_fn(llm_name: str | None = None) -> callable:
+    """从配置创建 LLM 模型函数
+
     Args:
-        api_key: API Key
-        model: 模型名称
-        base_url: API Base URL（用于兼容其他服务）
-        
+        llm_name: LLM 配置名称（如 'openai', 'anthropic'）
+
     Returns:
-        模型函数
+        LLM 模型函数
     """
-    try:
-        from openai import OpenAI
-    except ImportError:
-        raise ImportError("Please install openai: pip install openai")
-    
-    client = OpenAI(api_key=api_key, base_url=base_url)
-    
+    # 加载配置
+    config_dir = Path(__file__).parent / "configs"
+    config_manager = ConfigManager(config_dir=config_dir)
+
+    # 获取 LLM 配置
+    llm_config_dict = config_manager.get_llm_config(llm_name)
+
+    # 创建 LLM
+    llm_config = LLMConfig(**llm_config_dict)
+    llm = create_llm(llm_config)
+
     def model_fn(dialog: Dialog) -> AssistantMessage:
-        messages = dialog.get_messages_for_api()
-        tools = [tool.model_dump() for tool in dialog.tools] if dialog.tools else None
-        
-        response = client.chat.completions.create(
-            model=model,
-            messages=messages,
-            tools=tools,
-        )
-        
-        choice = response.choices[0]
-        message = choice.message
-        
-        tool_calls = None
-        if message.tool_calls:
-            tool_calls = [
-                ToolCall(
-                    id=tc.id,
-                    function={
-                        "name": tc.function.name,
-                        "arguments": tc.function.arguments,
-                    }
-                )
-                for tc in message.tool_calls
-            ]
-        
-        return AssistantMessage(
-            content=message.content,
-            tool_calls=tool_calls,
-        )
-    
+        """LLM 模型函数"""
+        return llm.chat(dialog)
+
     return model_fn
 
 
 def main():
     """主入口"""
     parser = argparse.ArgumentParser(description="Run EvoMaster Micro Pipeline")
-    
+
+    # 任务相关参数
     parser.add_argument(
         "--task",
         "-t",
@@ -98,41 +72,51 @@ def main():
         default="general",
         help="Task type (default: general)",
     )
+
+    # 配置相关参数
     parser.add_argument(
-        "--api-key",
+        "--config",
+        "-c",
         type=str,
-        help="OpenAI API Key (or set OPENAI_API_KEY env var)",
+        default="config.yaml",
+        help="Config file name (default: config.yaml)",
     )
     parser.add_argument(
-        "--model",
-        type=str,
-        default="gpt-4o",
-        help="Model name (default: gpt-4o)",
-    )
-    parser.add_argument(
-        "--base-url",
+        "--config-dir",
         type=str,
         default=None,
-        help="API Base URL for OpenAI-compatible services",
+        help="Config directory (default: ./configs/)",
     )
+
+    # LLM 相关参数
     parser.add_argument(
-        "--docker-image",
+        "--llm",
         type=str,
-        default="python:3.11-slim",
-        help="Docker image to use (default: python:3.11-slim)",
+        default=None,
+        help="LLM config name (openai, anthropic, local_vllm, etc.)",
     )
+
+    # 执行相关参数（可覆盖配置文件中的值）
     parser.add_argument(
         "--max-turns",
         type=int,
-        default=50,
-        help="Maximum execution turns (default: 50)",
+        default=None,
+        help="Maximum execution turns (overrides config file)",
     )
     parser.add_argument(
         "--timeout",
         type=int,
-        default=300,
-        help="Command timeout in seconds (default: 300)",
+        default=None,
+        help="Command timeout in seconds (overrides config file)",
     )
+    parser.add_argument(
+        "--docker-image",
+        type=str,
+        default=None,
+        help="Docker image to use (overrides config file)",
+    )
+
+    # 日志相关参数
     parser.add_argument(
         "--log-level",
         type=str,
@@ -140,67 +124,72 @@ def main():
         choices=["DEBUG", "INFO", "WARNING", "ERROR"],
         help="Logging level (default: INFO)",
     )
+
+    # 输出相关参数
     parser.add_argument(
         "--output",
         "-o",
         type=str,
         help="Output file for trajectory JSON",
     )
-    
+
     args = parser.parse_args()
-    
+
     # 配置日志
     setup_logging(args.log_level)
     logger = logging.getLogger(__name__)
-    
-    # 获取 API Key
-    api_key = args.api_key
-    if not api_key:
-        import os
-        api_key = os.environ.get("OPENAI_API_KEY")
-    
-    if not api_key:
-        logger.error("API Key not provided. Use --api-key or set OPENAI_API_KEY env var.")
-        sys.exit(1)
-    
-    # 创建模型函数
-    logger.info(f"Using model: {args.model}")
-    model_fn = create_openai_model_fn(
-        api_key=api_key,
-        model=args.model,
-        base_url=args.base_url,
-    )
-    
-    # 创建 Pipeline
-    config = MicroPipelineConfig(
-        max_turns=args.max_turns,
-        docker_image=args.docker_image,
-        timeout=args.timeout,
-    )
-    pipeline = MicroPipeline(model_fn=model_fn, config=config)
-    
-    # 执行任务
-    logger.info(f"Running task: {args.task}")
-    trajectory = pipeline.run_simple(
-        description=args.task,
-        task_type=args.task_type,
-    )
-    
-    # 输出结果
-    logger.info(f"Task completed with status: {trajectory.status}")
-    logger.info(f"Total steps: {len(trajectory.steps)}")
-    
-    if args.output:
-        with open(args.output, "w") as f:
-            json.dump(trajectory.model_dump(), f, indent=2, default=str)
-        logger.info(f"Trajectory saved to: {args.output}")
-    
-    # 返回状态码
-    if trajectory.status == "completed":
-        sys.exit(0)
-    else:
-        sys.exit(1)
+
+    try:
+        # 创建 LLM 模型函数
+        logger.info(f"Loading LLM config: {args.llm or 'default'}")
+        model_fn = get_llm_model_fn(args.llm)
+
+        # 准备 Pipeline 配置覆盖参数
+        config_overrides = {}
+        if args.max_turns is not None:
+            config_overrides["max_turns"] = args.max_turns
+        if args.timeout is not None:
+            config_overrides["timeout"] = args.timeout
+        if args.docker_image is not None:
+            config_overrides["docker_image"] = args.docker_image
+
+        # 创建 Pipeline（从配置文件）
+        logger.info(f"Creating pipeline with config: {args.config}")
+        config_dir = args.config_dir or str(Path(__file__).parent / "configs")
+        pipeline = MicroPipeline.from_config_file(
+            model_fn=model_fn,
+            config_file=args.config,
+            config_dir=config_dir,
+            **config_overrides,
+        )
+
+        # 执行任务
+        logger.info(f"Running task: {args.task}")
+        trajectory = pipeline.run_simple(
+            description=args.task,
+            task_type=args.task_type,
+        )
+
+        # 输出结果
+        logger.info(f"Task completed with status: {trajectory.status}")
+        logger.info(f"Total steps: {len(trajectory.steps)}")
+
+        if args.output:
+            with open(args.output, "w") as f:
+                json.dump(trajectory.model_dump(), f, indent=2, default=str)
+            logger.info(f"Trajectory saved to: {args.output}")
+
+        # 返回状态码
+        if trajectory.status == "completed":
+            sys.exit(0)
+        else:
+            sys.exit(1)
+
+    except Exception as e:
+        logger.error(f"Error running pipeline: {e}", exc_info=args.log_level == "DEBUG")
+        sys.exit(2)
 
 
 if __name__ == "__main__":
     main()
+

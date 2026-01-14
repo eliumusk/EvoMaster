@@ -8,7 +8,8 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from typing import Any, Callable
+from pathlib import Path
+from typing import Callable
 
 from pydantic import BaseModel, Field
 
@@ -22,22 +23,51 @@ from evomaster.agent import (
     ToolCall,
     Trajectory,
     # Session
-    BaseSession,
     DockerSession,
     DockerSessionConfig,
     # Tools
     ToolRegistry,
     create_default_registry,
 )
+from evomaster.config import ConfigManager, EvoMasterConfig
 
 
 class MicroPipelineConfig(BaseModel):
-    """Micro Pipeline 配置"""
+    """Micro Pipeline 配置
+
+    从 ConfigManager 加载的配置对象。
+    """
     max_turns: int = Field(default=50, description="最大执行轮数")
     docker_image: str = Field(default="python:3.11-slim", description="Docker 镜像")
     system_prompt: str | None = Field(default=None, description="自定义系统提示词")
     timeout: int = Field(default=300, description="默认命令超时时间")
     auto_cleanup: bool = Field(default=True, description="执行完成后自动清理")
+
+    @classmethod
+    def from_evomaster_config(cls, config: EvoMasterConfig, **override) -> MicroPipelineConfig:
+        """从 EvoMasterConfig 创建 MicroPipelineConfig
+
+        Args:
+            config: EvoMasterConfig 实例
+            **override: 用于覆盖的参数
+
+        Returns:
+            MicroPipelineConfig 实例
+        """
+        # 从 EvoMasterConfig 中提取相关配置
+        session_config = config.session.get("docker", {})
+        agent_config = config.agent
+
+        params = {
+            "max_turns": agent_config.get("max_turns", 50),
+            "docker_image": session_config.get("image", "python:3.11-slim"),
+            "timeout": session_config.get("timeout", 300),
+        }
+
+        # 用 override 参数覆盖
+        params.update(override)
+
+        return cls(**params)
 
 
 class MicroPipeline:
@@ -122,10 +152,10 @@ class MicroPipeline:
     def _setup(self) -> None:
         """初始化执行环境"""
         self.logger.debug("Setting up pipeline...")
-        
+
         # 创建工具注册中心
         self._tools = create_default_registry()
-        
+
         # 创建 Session
         session_config = DockerSessionConfig(
             image=self.config.docker_image,
@@ -133,7 +163,7 @@ class MicroPipeline:
         )
         self._session = DockerSession(session_config)
         self._session.open()
-        
+
         # 创建 Agent
         agent_config = AgentConfig(
             max_turns=self.config.max_turns,
@@ -145,8 +175,42 @@ class MicroPipeline:
             system_prompt=self.config.system_prompt,
             config=agent_config,
         )
-        
+
         self.logger.debug("Pipeline setup complete")
+
+    @classmethod
+    def from_config_file(
+        cls,
+        model_fn: Callable[[Dialog], AssistantMessage],
+        config_file: str | Path | None = None,
+        config_dir: str | Path | None = None,
+        **override,
+    ) -> MicroPipeline:
+        """从配置文件创建 Pipeline
+
+        Args:
+            model_fn: LLM 调用函数
+            config_file: 配置文件名（默认为 config.yaml）
+            config_dir: 配置文件目录（默认为 configs/）
+            **override: 用于覆盖的参数
+
+        Returns:
+            MicroPipeline 实例
+        """
+        # 如果没有指定配置目录，使用当前目录的 configs
+        if config_dir is None:
+            config_dir = Path(__file__).parent / "configs"
+
+        # 创建配置管理器
+        config_manager = ConfigManager(config_dir=config_dir, config_file=config_file)
+
+        # 加载配置
+        evo_config = config_manager.load()
+
+        # 创建 Pipeline 配置
+        pipeline_config = MicroPipelineConfig.from_evomaster_config(evo_config, **override)
+
+        return cls(model_fn=model_fn, config=pipeline_config)
 
     def _cleanup(self) -> None:
         """清理资源"""
