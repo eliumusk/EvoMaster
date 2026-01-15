@@ -137,7 +137,9 @@ class BaseSession(ABC):
             是否存在
         """
         result = self.exec_bash(f'test -e "{remote_path}" && echo "exists" || echo "not_exists"')
-        return "exists" in result.get("stdout", "")
+        stdout = result.get("stdout", "").strip()
+        # 精确匹配，避免误判（如 "exists" in "not_exists"）
+        return stdout == "exists"
 
     def is_file(self, remote_path: str) -> bool:
         """检查远程路径是否是文件
@@ -149,7 +151,9 @@ class BaseSession(ABC):
             是否是文件
         """
         result = self.exec_bash(f'test -f "{remote_path}" && echo "file" || echo "not_file"')
-        return "file" in result.get("stdout", "")
+        stdout = result.get("stdout", "").strip()
+        # 精确匹配，避免误判（如 "file" in "not_file"）
+        return stdout == "file"
 
     def is_directory(self, remote_path: str) -> bool:
         """检查远程路径是否是目录
@@ -161,7 +165,9 @@ class BaseSession(ABC):
             是否是目录
         """
         result = self.exec_bash(f'test -d "{remote_path}" && echo "dir" || echo "not_dir"')
-        return "dir" in result.get("stdout", "")
+        stdout = result.get("stdout", "").strip()
+        # 精确匹配，避免误判（如 "dir" in "not_dir"）
+        return stdout == "dir"
 
     def __enter__(self) -> BaseSession:
         """上下文管理器入口"""

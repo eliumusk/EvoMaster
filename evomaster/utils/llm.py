@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 import time
 from abc import ABC, abstractmethod
 from typing import Any, Literal
@@ -55,14 +56,22 @@ class BaseLLM(ABC):
     定义统一的 LLM 调用接口。
     """
 
-    def __init__(self, config: LLMConfig):
+    def __init__(self, config: LLMConfig, output_config: dict[str, Any] | None = None):
         """初始化 LLM
 
         Args:
             config: LLM 配置
+            output_config: 输出显示配置，包含：
+                - show_in_console: 是否在终端显示
+                - log_to_file: 是否记录到日志文件
         """
         self.config = config
         self.logger = logging.getLogger(self.__class__.__name__)
+        self.output_config = output_config or {}
+        self.show_in_console = self.output_config.get("show_in_console", False)
+        self.log_to_file = self.output_config.get("log_to_file", False)
+        # 跟踪已记录的消息数量，用于避免重复记录系统消息和初始任务描述
+        self._logged_message_count = 0
         self._setup()
 
     def _setup(self) -> None:
@@ -106,11 +115,81 @@ class BaseLLM(ABC):
         messages = dialog.get_messages_for_api()
         tools = self._convert_tools(dialog.tools) if dialog.tools else None
 
+        # 记录请求（如果启用日志）
+        if self.log_to_file:
+            self._log_request(messages, tools)
+
         # 调用 API（带重试）
         response = self._call_with_retry(messages, tools, **kwargs)
 
+        # 记录响应（如果启用日志）
+        if self.log_to_file:
+            self._log_response(response)
+
         # 转换为 AssistantMessage
         return response.to_assistant_message()
+
+    def _log_request(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None = None) -> None:
+        """记录 LLM 请求到日志
+        
+        优化：只记录新增的消息，避免重复记录系统消息和初始任务描述。
+        第一次请求时记录所有消息，后续请求只记录新增的消息。
+        """
+        self.logger.info("=" * 80)
+        self.logger.info("LLM Request:")
+        self.logger.info(f"Model: {self.config.model}")
+        if tools:
+            self.logger.info(f"Tools: {[t.get('function', {}).get('name', 'unknown') for t in tools]}")
+        
+        # 计算需要记录的消息
+        new_messages = messages[self._logged_message_count:]
+        
+        if self._logged_message_count == 0:
+            # 第一次请求，记录所有消息（包括系统消息和初始任务描述）
+            self.logger.info("Messages:")
+            for i, msg in enumerate(messages):
+                role = msg.get("role", "unknown")
+                content = msg.get("content", "")
+                # 截断过长的内容
+                if isinstance(content, str) and len(content) > 1000:
+                    content = content[:1000] + "... [truncated]"
+                self.logger.info(f"  [{i+1}] {role}: {content}")
+            self._logged_message_count = len(messages)
+        else:
+            # 后续请求，只记录新增的消息
+            if new_messages:
+                self.logger.info(f"New Messages (continuing from message {self._logged_message_count + 1}):")
+                for i, msg in enumerate(new_messages):
+                    role = msg.get("role", "unknown")
+                    content = msg.get("content", "")
+                    # 截断过长的内容
+                    if isinstance(content, str) and len(content) > 1000:
+                        content = content[:1000] + "... [truncated]"
+                    self.logger.info(f"  [{self._logged_message_count + i + 1}] {role}: {content}")
+                self._logged_message_count = len(messages)
+            else:
+                # 没有新消息（可能由于上下文截断导致消息数量减少）
+                self.logger.info(f"Messages: (same as previous, total: {len(messages)})")
+                # 更新已记录的消息数量，避免后续重复
+                self._logged_message_count = len(messages)
+        
+        self.logger.info("=" * 80)
+
+    def _log_response(self, response: LLMResponse) -> None:
+        """记录 LLM 响应到日志"""
+        self.logger.info("=" * 80)
+        self.logger.info("LLM Response:")
+        if response.content:
+            # 截断过长的内容
+            content = response.content
+            if len(content) > 1000:
+                content = content[:1000] + "... [truncated]"
+            self.logger.info(f"Content: {content}")
+        if response.tool_calls:
+            self.logger.info(f"Tool Calls: {[tc.function.name for tc in response.tool_calls]}")
+        if response.usage:
+            self.logger.info(f"Usage: {response.usage}")
+        self.logger.info("=" * 80)
 
     def _call_with_retry(
         self,
@@ -345,11 +424,12 @@ class AnthropicLLM(BaseLLM):
         )
 
 
-def create_llm(config: LLMConfig) -> BaseLLM:
+def create_llm(config: LLMConfig, output_config: dict[str, Any] | None = None) -> BaseLLM:
     """LLM 工厂函数
 
     Args:
         config: LLM 配置
+        output_config: 输出显示配置
 
     Returns:
         LLM 实例
@@ -358,8 +438,8 @@ def create_llm(config: LLMConfig) -> BaseLLM:
         ValueError: 不支持的提供商
     """
     if config.provider == "openai":
-        return OpenAILLM(config)
+        return OpenAILLM(config, output_config=output_config)
     elif config.provider == "anthropic":
-        return AnthropicLLM(config)
+        return AnthropicLLM(config, output_config=output_config)
     else:
         raise ValueError(f"Unsupported LLM provider: {config.provider}")

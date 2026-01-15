@@ -4,3 +4,6 @@ CLAUDE.md
 .claude
 __pycache__/
 evomaster/env/images
+logs/
+results.json
+playground/minimal-docker/workspace
