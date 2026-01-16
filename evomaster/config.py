@@ -110,6 +110,7 @@ class LoggingConfig(BaseConfig):
     )
     file: str | None = Field(default=None, description="日志文件路径")
     console: bool = Field(default=True, description="是否输出到控制台")
+    log_path: str | None = Field(default=None, description="日志文件保存路径（程序运行完成后保存）")
 
 
 # ============================================
@@ -139,6 +140,15 @@ class EvoMasterConfig(BaseConfig):
 
     # 日志配置
     logging: LoggingConfig = Field(default_factory=LoggingConfig, description="日志配置")
+
+    # LLM 输出显示配置
+    llm_output: dict[str, Any] = Field(
+        default_factory=lambda: {
+            "show_in_console": False,
+            "log_to_file": False,
+        },
+        description="LLM 输出显示配置"
+    )
 
     # 其他配置
     project_root: str = Field(default=".", description="项目根目录")

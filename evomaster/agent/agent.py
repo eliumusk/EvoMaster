@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, Any
 
@@ -59,6 +60,7 @@ class BaseAgent(ABC):
         session: BaseSession,
         tools: ToolRegistry,
         config: AgentConfig | None = None,
+        output_config: dict[str, Any] | None = None,
     ):
         """初始化 Agent
 
@@ -67,11 +69,17 @@ class BaseAgent(ABC):
             session: 环境会话，用于执行工具
             tools: 工具注册中心
             config: Agent 配置
+            output_config: 输出显示配置
         """
         self.llm = llm
         self.session = session
         self.tools = tools
         self.config = config or AgentConfig()
+
+        # 输出配置
+        self.output_config = output_config or {}
+        self.show_in_console = self.output_config.get("show_in_console", False)
+        self.log_to_file = self.output_config.get("log_to_file", False)
 
         # 上下文管理器
         self.context_manager = ContextManager(self.config.context_config)
@@ -220,16 +228,73 @@ class BaseAgent(ABC):
         tool_name = tool_call.function.name
         tool_args = tool_call.function.arguments
 
+        # 记录工具调用开始
+        self._log_tool_start(tool_name, tool_args)
+
         # 获取工具并执行
         tool = self.tools.get_tool(tool_name)
         if tool is None:
-            return f"Unknown tool: {tool_name}", {"error": "tool_not_found"}
+            error_msg = f"Unknown tool: {tool_name}"
+            self._log_tool_end(tool_name, error_msg, {"error": "tool_not_found"})
+            return error_msg, {"error": "tool_not_found"}
 
         try:
-            return tool.execute(self.session, tool_args)
+            # 执行工具
+            observation, info = tool.execute(self.session, tool_args)
+            
+            # 记录工具调用结束
+            self._log_tool_end(tool_name, observation, info)
+            
+            return observation, info
         except Exception as e:
-            self.logger.error(f"Tool execution failed: {e}")
-            return f"Tool execution error: {str(e)}", {"error": str(e)}
+            error_msg = f"Tool execution error: {str(e)}"
+            self.logger.error(f"Tool execution failed: {e}", exc_info=True)
+            self._log_tool_end(tool_name, error_msg, {"error": str(e)})
+            return error_msg, {"error": str(e)}
+
+    def _log_tool_start(self, tool_name: str, tool_args: str) -> None:
+        """记录工具调用开始"""
+        if self.log_to_file:
+            self.logger.info("=" * 80)
+            self.logger.info(f"Tool Call Start: {tool_name}")
+            self.logger.info(f"Arguments: {tool_args}")
+            self.logger.info("=" * 80)
+        
+        if self.show_in_console:
+            print(f"\n[Tool Call] {tool_name}")
+            if tool_args:
+                # 尝试格式化JSON参数
+                try:
+                    import json
+                    args_dict = json.loads(tool_args)
+                    print(f"  Arguments: {json.dumps(args_dict, indent=2, ensure_ascii=False)}")
+                except:
+                    print(f"  Arguments: {tool_args}")
+            print("-" * 60)
+
+    def _log_tool_end(self, tool_name: str, observation: str, info: dict[str, Any]) -> None:
+        """记录工具调用结束"""
+        if self.log_to_file:
+            self.logger.info("=" * 80)
+            self.logger.info(f"Tool Call End: {tool_name}")
+            # 截断过长的输出
+            obs_display = observation
+            if len(obs_display) > 2000:
+                obs_display = obs_display[:2000] + "... [truncated]"
+            self.logger.info(f"Output: {obs_display}")
+            if info:
+                self.logger.info(f"Info: {info}")
+            self.logger.info("=" * 80)
+        
+        if self.show_in_console:
+            print(f"\n[Tool Output] {tool_name}")
+            print("-" * 60)
+            # 一次性输出
+            obs_display = observation
+            if len(obs_display) > 1000:
+                obs_display = obs_display[:1000] + "... [truncated]"
+            print(obs_display)
+            print("-" * 60)
 
     def _handle_no_tool_call(self) -> None:
         """处理没有工具调用的情况"""
@@ -286,6 +351,7 @@ class Agent(BaseAgent):
         tools: ToolRegistry,
         system_prompt: str | None = None,
         config: AgentConfig | None = None,
+        output_config: dict[str, Any] | None = None,
     ):
         """初始化 Agent
 
@@ -295,8 +361,9 @@ class Agent(BaseAgent):
             tools: 工具注册中心
             system_prompt: 自定义系统提示词
             config: Agent 配置
+            output_config: 输出显示配置
         """
-        super().__init__(llm, session, tools, config)
+        super().__init__(llm, session, tools, config, output_config)
         self._system_prompt = system_prompt or self._default_system_prompt()
 
     def _default_system_prompt(self) -> str:
