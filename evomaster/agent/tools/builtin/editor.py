@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import Field
 
-from .base import BaseTool, BaseToolParams, ToolError, ToolParameterError
+from ..base import BaseTool, BaseToolParams, ToolError, ToolParameterError
 
 if TYPE_CHECKING:
     from evomaster.agent.session import BaseSession

@@ -139,6 +139,11 @@ class BasePlayground:
         # 3. 创建工具注册表
         self.tools = create_default_registry()
 
+        # 3.5. 初始化 MCP 工具（如果配置了）
+        self.mcp_manager = None
+        if hasattr(self.config, 'mcp') or hasattr(self.config, 'mcp_servers'):
+            self.mcp_manager = self._setup_mcp_tools()
+
         # 4. 创建 Agent
         from evomaster.agent import Agent, AgentConfig
 
@@ -164,6 +169,167 @@ class BasePlayground:
         )
 
         self.logger.info("Playground setup complete")
+
+    def _setup_mcp_tools(self):
+        """初始化 MCP 工具
+
+        从 MCP 配置文件（JSON 格式）读取服务器列表，初始化连接并注册工具。
+
+        Returns:
+            MCPToolManager 实例，如果配置无效则返回 None
+        """
+        from evomaster.agent.tools import MCPToolManager
+        import asyncio
+        import json
+        from pathlib import Path
+
+        # 1. 检查 MCP 配置
+        mcp_config = getattr(self.config, 'mcp', None)
+        if not mcp_config:
+            self.logger.debug("MCP not configured, skipping")
+            return None
+
+        # 2. 检查是否启用
+        if isinstance(mcp_config, dict):
+            if not mcp_config.get('enabled', True):
+                self.logger.info("MCP is disabled in config")
+                return None
+
+            # 3. 获取配置文件路径
+            config_file = mcp_config.get('config_file', 'mcp_config.json')
+        else:
+            # 兼容旧格式：mcp_servers 直接在 config.yaml 中
+            self.logger.warning("Using legacy MCP config format, consider migrating to JSON file")
+            return self._setup_mcp_tools_legacy()
+
+        # 4. 解析配置文件路径
+        config_path = Path(config_file)
+        if not config_path.is_absolute():
+            config_path = self.config_manager.config_dir / config_path
+
+        if not config_path.exists():
+            self.logger.warning(f"MCP config file not found: {config_path}")
+            return None
+
+        # 5. 加载 MCP 配置
+        self.logger.info(f"Loading MCP config from: {config_path}")
+        try:
+            with open(config_path, 'r', encoding='utf-8') as f:
+                mcp_servers_config = json.load(f)
+        except Exception as e:
+            self.logger.error(f"Failed to load MCP config: {e}")
+            return None
+
+        # 6. 解析服务器配置
+        servers = self._parse_mcp_servers(mcp_servers_config)
+        if not servers:
+            self.logger.warning("No valid MCP servers found in config")
+            return None
+
+        # 7. 初始化 MCP 管理器
+        self.logger.info("Setting up MCP tools...")
+        manager = MCPToolManager()
+
+        # 8. 异步初始化 MCP 服务器
+        async def init_mcp_servers():
+            for server_config in servers:
+                try:
+                    await manager.add_server(**server_config)
+                except Exception as e:
+                    self.logger.error(f"Failed to add MCP server {server_config.get('name')}: {e}")
+
+        asyncio.run(init_mcp_servers())
+
+        # 9. 注册 MCP 工具到主工具注册表
+        manager.register_tools(self.tools)
+
+        tool_count = len(manager.get_tool_names())
+        server_count = len(manager.get_server_names())
+        self.logger.info(f"MCP tools setup complete: {tool_count} tools from {server_count} servers")
+
+        return manager
+
+    def _parse_mcp_servers(self, mcp_config: dict) -> list[dict]:
+        """解析 MCP 服务器配置
+
+        支持标准 MCP 格式和扩展格式。
+
+        Args:
+            mcp_config: MCP 配置字典
+
+        Returns:
+            服务器配置列表
+        """
+        servers = []
+        mcp_servers = mcp_config.get('mcpServers', {})
+
+        for name, config in mcp_servers.items():
+            if 'command' in config:
+                # 标准格式（stdio）
+                servers.append({
+                    'name': name,
+                    'transport': 'stdio',
+                    'command': config['command'],
+                    'args': config.get('args', []),
+                    'env': config.get('env', {})
+                })
+            elif 'transport' in config:
+                # 扩展格式（http/sse）
+                transport = config['transport'].lower()
+                if transport in ['http', 'sse', 'streamable_http', 'streamable-http']:
+                    servers.append({
+                        'name': name,
+                        'transport': transport,
+                        'url': config['url'],
+                        'headers': config.get('headers', {})
+                    })
+                else:
+                    self.logger.warning(f"Unsupported transport for server {name}: {transport}")
+            else:
+                self.logger.warning(f"Invalid config for server {name}: missing 'command' or 'transport'")
+
+        return servers
+
+    def _setup_mcp_tools_legacy(self):
+        """初始化 MCP 工具（兼容旧格式）
+
+        兼容直接在 config.yaml 中配置 mcp_servers 的旧格式。
+
+        Returns:
+            MCPToolManager 实例
+        """
+        from evomaster.agent.tools import MCPToolManager
+        import asyncio
+
+        if not hasattr(self.config, 'mcp_servers'):
+            return None
+
+        self.logger.info("Setting up MCP tools (legacy format)...")
+        manager = MCPToolManager()
+
+        async def init_mcp_servers():
+            for server_config in self.config.mcp_servers:
+                try:
+                    server_name = server_config.get("name")
+                    transport = server_config.get("transport")
+                    connection_params = server_config.get("connection", {})
+
+                    await manager.add_server(
+                        name=server_name,
+                        transport=transport,
+                        **connection_params
+                    )
+                except Exception as e:
+                    self.logger.error(f"Failed to add MCP server {server_config.get('name')}: {e}")
+
+        asyncio.run(init_mcp_servers())
+        manager.register_tools(self.tools)
+
+        tool_count = len(manager.get_tool_names())
+        server_count = len(manager.get_server_names())
+        self.logger.info(f"MCP tools setup complete: {tool_count} tools from {server_count} servers")
+
+        return manager
 
     def _create_exp(self):
         """创建 Exp 实例
@@ -202,10 +368,19 @@ class BasePlayground:
 
     def cleanup(self) -> None:
         """清理资源
-        
+
         对于 DockerSession，如果 auto_remove=False，则保留容器不关闭 session，
         以便在后续运行中复用同一个容器。
         """
+        # 清理 MCP 连接
+        if self.mcp_manager:
+            try:
+                import asyncio
+                asyncio.run(self.mcp_manager.cleanup())
+                self.logger.debug("MCP connections cleaned up")
+            except Exception as e:
+                self.logger.warning(f"Error cleaning up MCP: {e}")
+
         if self.session:
             # 检查是否是 DockerSession 且配置了保留容器
             should_keep_session = False

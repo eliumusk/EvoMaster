@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import Field
 
-from .base import BaseTool, BaseToolParams, ToolError
+from ..base import BaseTool, BaseToolParams, ToolError
 
 if TYPE_CHECKING:
     from evomaster.agent.session import BaseSession
