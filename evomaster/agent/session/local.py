@@ -5,13 +5,11 @@
 
 from __future__ import annotations
 
-import os
-import subprocess
-import tempfile
-from pathlib import Path
 from typing import Any
 
 from pydantic import Field
+
+from evomaster.env.local import LocalEnv, LocalEnvConfig
 
 from .base import BaseSession, SessionConfig
 
@@ -27,103 +25,42 @@ class LocalSessionConfig(SessionConfig):
 
 class LocalSession(BaseSession):
     """本地 Session 实现
-
+    
     在本地直接执行 bash 命令，无需容器。
-    提供与 DockerSession 相同的接口。
+    内部使用 LocalEnv 来完成底层操作。
     """
 
     def __init__(self, config: LocalSessionConfig | None = None):
-        super().__init__(config or LocalSessionConfig())
+        super().__init__(config)
         self.config: LocalSessionConfig = config or LocalSessionConfig()
-
+        # 创建 LocalEnv 实例
+        env_config = LocalEnvConfig(session_config=self.config)
+        self._env = LocalEnv(env_config)
+        
     def open(self) -> None:
         """打开本地会话"""
         if self._is_open:
             self.logger.warning("Session already open")
             return
-
-        self.logger.info("Opening local session")
         
-        # 确保工作目录存在
-        workspace = Path(self.config.workspace_path)
-        workspace.mkdir(parents=True, exist_ok=True)
-        
-        # 创建软链接
-        if self.config.symlinks:
-            self._create_symlinks(workspace)
+        # 使用 LocalEnv 来设置环境
+        if not self._env.is_ready:
+            self._env.setup()
         
         self._is_open = True
-    
-    def _create_symlinks(self, workspace: Path) -> None:
-        """创建软链接
-        
-        Args:
-            workspace: 工作空间路径
-        """
-        for source_dir, target_rel_path in self.config.symlinks.items():
-            source_path = Path(source_dir)
-            
-            if not source_path.exists():
-                self.logger.warning(f"源目录不存在，跳过软链接: {source_dir}")
-                continue
-            
-            if not source_path.is_dir():
-                self.logger.warning(f"源路径不是目录，跳过软链接: {source_dir}")
-                continue
-            
-            # 目标路径是相对于工作空间的
-            target_path = workspace / target_rel_path
-            
-            # 如果目标路径已存在，先删除（可能是之前的软链接或文件）
-            if target_path.exists() or target_path.is_symlink():
-                if target_path.is_symlink():
-                    target_path.unlink()
-                    self.logger.debug(f"删除已存在的软链接: {target_path}")
-                else:
-                    # 如果是目录，需要递归删除
-                    import shutil
-                    shutil.rmtree(target_path)
-                    self.logger.debug(f"删除已存在的目录: {target_path}")
-            
-            # 确保目标路径的父目录存在
-            target_path.parent.mkdir(parents=True, exist_ok=True)
-            
-            # 创建目标目录（如果不存在）
-            target_path.mkdir(parents=True, exist_ok=True)
-            
-            # 将源目录下的所有内容链接到目标目录
-            self._link_directory_contents(source_path, target_path)
-            self.logger.info(f"创建软链接: {source_dir} 下的内容 -> {target_path}")
-    
-    def _link_directory_contents(self, source_dir: Path, target_dir: Path) -> None:
-        """将源目录下的所有内容链接到目标目录
-        
-        Args:
-            source_dir: 源目录路径
-            target_dir: 目标目录路径
-        """
-        for item in source_dir.iterdir():
-            source_item = source_dir / item.name
-            target_item = target_dir / item.name
-            
-            # 如果目标已存在，跳过
-            if target_item.exists() or target_item.is_symlink():
-                self.logger.debug(f"目标已存在，跳过: {target_item}")
-                continue
-            
-            try:
-                os.symlink(source_item, target_item)
-                self.logger.debug(f"创建软链接: {source_item} -> {target_item}")
-            except OSError as e:
-                self.logger.warning(f"创建软链接失败: {source_item} -> {target_item}, 错误: {e}")
+        self.logger.info("Local session opened")
 
     def close(self) -> None:
         """关闭本地会话"""
         if not self._is_open:
             return
-
-        self.logger.info("Closing local session")
+        
+        # 使用 LocalEnv 来清理环境
+        if self._env.is_ready:
+            self._env.teardown()
+        
         self._is_open = False
+        self.logger.info("Session closed")
 
     def exec_bash(
         self,
@@ -132,105 +69,83 @@ class LocalSession(BaseSession):
         is_input: bool = False,
     ) -> dict[str, Any]:
         """执行 bash 命令
-
-        Args:
-            command: 要执行的命令
-            timeout: 超时时间（秒）
-            is_input: 是否是输入（本地不支持，暂忽略）
-
-        Returns:
-            执行结果字典，包含：
-            - stdout: 标准输出
-            - stderr: 标准错误
-            - exit_code: 退出码
-            - working_dir: 工作目录
-            - output: stdout + stderr 的组合
+        
+        提供本地命令执行能力。
         """
         if not self._is_open:
             raise RuntimeError("Session not open")
-
+        
         timeout = timeout or self.config.timeout
-
-        # 检查工作目录是否存在
-        workspace = Path(self.config.workspace_path)
-        cwd = self.config.workspace_path if workspace.exists() else None
-
-        try:
-            result = subprocess.run(
-                command,
-                shell=True,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                cwd=cwd,
-            )
-
+        command = command.strip()
+        
+        # 本地环境不支持 is_input 模式
+        if is_input:
             return {
-                "stdout": result.stdout,
-                "stderr": result.stderr,
-                "exit_code": result.returncode,
-                "working_dir": cwd or self.config.workspace_path,
-                "output": result.stdout + result.stderr,
+                "stdout": "ERROR: Local session does not support is_input mode.",
+                "stderr": "",
+                "exit_code": 1,
             }
-        except subprocess.TimeoutExpired:
-            return {
-                "stdout": "",
-                "stderr": f"Command timed out after {timeout}s",
-                "exit_code": -1,
-                "working_dir": cwd or self.config.workspace_path,
-                "output": f"Command timed out after {timeout}s",
-            }
-        except Exception as e:
-            return {
-                "stdout": "",
-                "stderr": str(e),
-                "exit_code": -1,
-                "working_dir": cwd or self.config.workspace_path,
-                "output": str(e),
-            }
+        
+        # 使用 LocalEnv 执行命令
+        result = self._env.local_exec(command, timeout=timeout)
+        
+        # 获取工作目录
+        workspace = self.config.workspace_path
+        
+        # 构建结果
+        return {
+            "stdout": result.get("stdout", ""),
+            "stderr": result.get("stderr", ""),
+            "exit_code": result.get("exit_code", -1),
+            "working_dir": workspace,
+            "output": result.get("output", ""),
+        }
 
     def upload(self, local_path: str, remote_path: str) -> None:
-        """上传文件（本地直接复制）
+        """上传文件到本地环境"""
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        self._env.upload_file(local_path, remote_path)
 
-        Args:
-            local_path: 本地文件路径
-            remote_path: 远程文件路径
-        """
-        import shutil
-
-        local_file = Path(local_path)
-        remote_file = Path(remote_path)
-
-        if not local_file.exists():
-            raise FileNotFoundError(f"Local file not found: {local_path}")
-
-        # 创建远程目录
-        remote_file.parent.mkdir(parents=True, exist_ok=True)
-
-        if local_file.is_file():
-            shutil.copy2(local_file, remote_file)
-            self.logger.debug(f"Uploaded file {local_path} to {remote_path}")
-        elif local_file.is_dir():
-            shutil.copytree(local_file, remote_file, dirs_exist_ok=True)
-            self.logger.debug(f"Uploaded directory {local_path} to {remote_path}")
-
+    def read_file(self, remote_path: str, encoding: str = "utf-8") -> str:
+        """读取远程文件内容（文本）"""
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        return self._env.read_file_content(remote_path, encoding)
+    
+    def write_file(self, remote_path: str, content: str, encoding: str = "utf-8") -> None:
+        """写入内容到远程文件"""
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        self._env.write_file_content(remote_path, content, encoding)
+    
     def download(self, remote_path: str, timeout: int | None = None) -> bytes:
-        """下载文件（本地直接读取）
-
-        Args:
-            remote_path: 远程文件路径
-            timeout: 超时时间（本地不使用）
-
-        Returns:
-            文件内容（字节）
-        """
-        remote_file = Path(remote_path)
-
-        if not remote_file.exists():
-            raise FileNotFoundError(f"Remote file not found: {remote_path}")
-
-        if not remote_file.is_file():
-            raise IsADirectoryError(f"Remote path is not a file: {remote_path}")
-
-        with open(remote_file, "rb") as f:
-            return f.read()
+        """从本地环境下载文件"""
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        return self._env.download_file(remote_path, timeout)
+    
+    def path_exists(self, remote_path: str) -> bool:
+        """检查远程路径是否存在"""
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        return self._env.path_exists(remote_path)
+    
+    def is_file(self, remote_path: str) -> bool:
+        """检查远程路径是否是文件"""
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        return self._env.is_file(remote_path)
+    
+    def is_directory(self, remote_path: str) -> bool:
+        """检查远程路径是否是目录"""
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        return self._env.is_directory(remote_path)
