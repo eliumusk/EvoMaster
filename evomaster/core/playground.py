@@ -184,20 +184,20 @@ class BasePlayground:
             self.logger.debug("MCP not configured, skipping")
             return None
 
-        # 2. 检查是否启用
-        if isinstance(mcp_config, dict):
-            if not mcp_config.get('enabled', True):
-                self.logger.info("MCP is disabled in config")
-                return None
+        # 2. 检查配置格式
+        if not isinstance(mcp_config, dict):
+            self.logger.error("Invalid MCP config format, expected dict")
+            return None
 
-            # 3. 获取配置文件路径
-            config_file = mcp_config.get('config_file', 'mcp_config.json')
-        else:
-            # 兼容旧格式：mcp_servers 直接在 config.yaml 中
-            self.logger.warning("Using legacy MCP config format, consider migrating to JSON file")
-            return self._setup_mcp_tools_legacy()
+        # 3. 检查是否启用
+        if not mcp_config.get('enabled', True):
+            self.logger.info("MCP is disabled in config")
+            return None
 
-        # 4. 解析配置文件路径
+        # 4. 获取配置文件路径
+        config_file = mcp_config.get('config_file', 'mcp_config.json')
+
+        # 5. 解析配置文件路径
         config_path = Path(config_file)
         if not config_path.is_absolute():
             config_path = self.config_manager.config_dir / config_path
@@ -284,47 +284,6 @@ class BasePlayground:
                 self.logger.warning(f"Invalid config for server {name}: missing 'command' or 'transport'")
 
         return servers
-
-    def _setup_mcp_tools_legacy(self):
-        """初始化 MCP 工具（兼容旧格式）
-
-        兼容直接在 config.yaml 中配置 mcp_servers 的旧格式。
-
-        Returns:
-            MCPToolManager 实例
-        """
-        from evomaster.agent.tools import MCPToolManager
-        import asyncio
-
-        if not hasattr(self.config, 'mcp_servers'):
-            return None
-
-        self.logger.info("Setting up MCP tools (legacy format)...")
-        manager = MCPToolManager()
-
-        async def init_mcp_servers():
-            for server_config in self.config.mcp_servers:
-                try:
-                    server_name = server_config.get("name")
-                    transport = server_config.get("transport")
-                    connection_params = server_config.get("connection", {})
-
-                    await manager.add_server(
-                        name=server_name,
-                        transport=transport,
-                        **connection_params
-                    )
-                except Exception as e:
-                    self.logger.error(f"Failed to add MCP server {server_config.get('name')}: {e}")
-
-        asyncio.run(init_mcp_servers())
-        manager.register_tools(self.tools)
-
-        tool_count = len(manager.get_tool_names())
-        server_count = len(manager.get_server_names())
-        self.logger.info(f"MCP tools setup complete: {tool_count} tools from {server_count} servers")
-
-        return manager
 
     def _create_exp(self):
         """创建 Exp 实例
