@@ -51,8 +51,17 @@ session:
   
   # 本地 Session 配置
   local:
-    working_dir: "/tmp/minimal_exp"
+    working_dir: "/data/xinyu/EvoMaster/playground/minimal-docker/workspace"
     timeout: 60
+    
+    # 软链接配置（可选）
+    # 将源目录下的所有文件和文件夹软链接到工作空间的指定位置
+    # 格式：{源目录路径: 工作空间内的目标路径}
+    # 目标路径是相对于工作空间的相对路径
+    # 示例：
+    # symlinks:
+    #   "/data/exp_data/demo1bench/aerial-cactus-identification/prepared/public/": "input"
+    symlinks: {"/data/exp_data/demo1bench/aerial-cactus-identification/prepared/public/":"input"}
   
   # Docker Session 配置
   docker:
@@ -151,8 +160,10 @@ system_prompt: |
 
   每一步都要思考和推理。如果发现有趣的模式，继续深入探索。
   当你需要执行代码时，先创建python文件，把代码写入python文件，再在终端执行对应的python文件。不要直接在终端执行python代码。
-  当你需要编辑/查看的文件不在工作目录/workspace下时，请使用execute_bash工具进行查看。当你需要编辑文件时，请使用edit、create和view工具进行编辑/查看。
+  当你需要编辑/查看的文件不在工作目录下时，请使用execute_bash工具进行查看。当你需要编辑文件时，请使用edit、create和view工具进行编辑/查看。
   当确信已经发现了清晰的规律时，使用 finish 工具总结发现。
+
+  重要：你必须在指定的工作目录下进行所有操作，不能切换工作目录。
 
 # ============================================
 # LLM 输出显示配置

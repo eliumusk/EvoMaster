@@ -120,7 +120,12 @@ class BasePlayground:
                 self.session = DockerSession(session_config)
                 self.logger.info(f"Using Docker session with image: {session_config.image}")
             else:
-                session_config_dict = self.config.session.get("local", {})
+                session_config_dict = self.config.session.get("local", {}).copy()
+                # 同步 working_dir 和 workspace_path
+                if "working_dir" in session_config_dict and "workspace_path" not in session_config_dict:
+                    session_config_dict["workspace_path"] = session_config_dict["working_dir"]
+                elif "workspace_path" in session_config_dict and "working_dir" not in session_config_dict:
+                    session_config_dict["working_dir"] = session_config_dict["workspace_path"]
                 session_config = LocalSessionConfig(**session_config_dict)
                 self.session = LocalSession(session_config)
                 self.logger.info("Using Local session")

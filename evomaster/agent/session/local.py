@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -18,6 +19,10 @@ from .base import BaseSession, SessionConfig
 class LocalSessionConfig(SessionConfig):
     """本地 Session 配置"""
     encoding: str = Field(default="utf-8", description="文件编码")
+    symlinks: dict[str, str] = Field(
+        default_factory=dict,
+        description="软链接配置，格式：{源目录路径: 工作空间内的目标路径}"
+    )
 
 
 class LocalSession(BaseSession):
@@ -38,7 +43,79 @@ class LocalSession(BaseSession):
             return
 
         self.logger.info("Opening local session")
+        
+        # 确保工作目录存在
+        workspace = Path(self.config.workspace_path)
+        workspace.mkdir(parents=True, exist_ok=True)
+        
+        # 创建软链接
+        if self.config.symlinks:
+            self._create_symlinks(workspace)
+        
         self._is_open = True
+    
+    def _create_symlinks(self, workspace: Path) -> None:
+        """创建软链接
+        
+        Args:
+            workspace: 工作空间路径
+        """
+        for source_dir, target_rel_path in self.config.symlinks.items():
+            source_path = Path(source_dir)
+            
+            if not source_path.exists():
+                self.logger.warning(f"源目录不存在，跳过软链接: {source_dir}")
+                continue
+            
+            if not source_path.is_dir():
+                self.logger.warning(f"源路径不是目录，跳过软链接: {source_dir}")
+                continue
+            
+            # 目标路径是相对于工作空间的
+            target_path = workspace / target_rel_path
+            
+            # 如果目标路径已存在，先删除（可能是之前的软链接或文件）
+            if target_path.exists() or target_path.is_symlink():
+                if target_path.is_symlink():
+                    target_path.unlink()
+                    self.logger.debug(f"删除已存在的软链接: {target_path}")
+                else:
+                    # 如果是目录，需要递归删除
+                    import shutil
+                    shutil.rmtree(target_path)
+                    self.logger.debug(f"删除已存在的目录: {target_path}")
+            
+            # 确保目标路径的父目录存在
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            
+            # 创建目标目录（如果不存在）
+            target_path.mkdir(parents=True, exist_ok=True)
+            
+            # 将源目录下的所有内容链接到目标目录
+            self._link_directory_contents(source_path, target_path)
+            self.logger.info(f"创建软链接: {source_dir} 下的内容 -> {target_path}")
+    
+    def _link_directory_contents(self, source_dir: Path, target_dir: Path) -> None:
+        """将源目录下的所有内容链接到目标目录
+        
+        Args:
+            source_dir: 源目录路径
+            target_dir: 目标目录路径
+        """
+        for item in source_dir.iterdir():
+            source_item = source_dir / item.name
+            target_item = target_dir / item.name
+            
+            # 如果目标已存在，跳过
+            if target_item.exists() or target_item.is_symlink():
+                self.logger.debug(f"目标已存在，跳过: {target_item}")
+                continue
+            
+            try:
+                os.symlink(source_item, target_item)
+                self.logger.debug(f"创建软链接: {source_item} -> {target_item}")
+            except OSError as e:
+                self.logger.warning(f"创建软链接失败: {source_item} -> {target_item}, 错误: {e}")
 
     def close(self) -> None:
         """关闭本地会话"""
