@@ -1,9 +1,9 @@
 """本地环境使用示例
 
-演示如何使用 LocalEnv 在本地执行命令和作业。
+演示如何使用 LocalSession 在本地执行命令和作业。
 """
 
-from evomaster.env import LocalEnv, LocalEnvConfig
+from evomaster.agent.session import LocalSession, LocalSessionConfig
 
 
 def example_basic_session():
@@ -12,9 +12,7 @@ def example_basic_session():
     print("示例 1: 基础 Session 使用")
     print("=" * 60)
 
-    with LocalEnv() as env:
-        session = env.get_session()
-
+    with LocalSession() as session:
         # 执行简单命令
         result = session.exec_bash("python --version")
         print(f"Python 版本: {result['stdout'].strip()}")
@@ -35,37 +33,21 @@ cat /tmp/test.txt
 
 
 def example_job_submission():
-    """示例 2: 作业提交和状态查询"""
+    """示例 2: 命令执行"""
     print("\n" + "=" * 60)
-    print("示例 2: 作业提交和状态查询")
+    print("示例 2: 命令执行")
     print("=" * 60)
 
-    env = LocalEnv()
-    env.setup()
-
-    try:
-        # 提交多个作业
-        print("\n提交作业中...")
-        job_ids = []
+    with LocalSession() as session:
+        # 执行多个命令
+        print("\n执行命令中...")
 
         for i in range(3):
             command = f"echo 'Job {i+1}' && sleep 1 && echo 'Job {i+1} completed'"
-            job_id = env.submit_job(command, job_type="debug")
-            job_ids.append(job_id)
-            print(f"  作业 {i+1} 提交: {job_id}")
-
-        # 查询作业状态
-        print("\n查询作业状态:")
-        for job_id in job_ids:
-            status = env.get_job_status(job_id)
-            print(f"  作业 {job_id}:")
-            print(f"    状态: {status['status']}")
-            print(f"    命令: {status['command']}")
-            if status['result']:
-                print(f"    输出: {status['result'].get('stdout', '')[:50]}")
-
-    finally:
-        env.teardown()
+            result = session.exec_bash(command)
+            print(f"  命令 {i+1}:")
+            print(f"    退出码: {result['exit_code']}")
+            print(f"    输出: {result['stdout'].strip()[:50]}")
 
 
 def example_file_operations():
@@ -74,9 +56,7 @@ def example_file_operations():
     print("示例 3: 文件上传/下载")
     print("=" * 60)
 
-    with LocalEnv() as env:
-        session = env.get_session()
-
+    with LocalSession() as session:
         # 创建本地文件
         import tempfile
         from pathlib import Path
@@ -111,19 +91,12 @@ def example_environment_variables():
     print("示例 4: 环境变量和工作目录")
     print("=" * 60)
 
-    from evomaster.agent.session import LocalSessionConfig
-
     config = LocalSessionConfig(
         timeout=30,
         workspace_path="/tmp",
     )
 
-    env = LocalEnv(LocalEnvConfig(session_config=config))
-    env.setup()
-
-    try:
-        session = env.get_session()
-
+    with LocalSession(config) as session:
         # 在指定的工作目录执行命令
         result = session.exec_bash("pwd && ls -la | head -5")
         print(f"\n工作目录内容:\n{result['stdout']}")
@@ -136,14 +109,11 @@ echo "Variable: $MY_VAR"
         result = session.exec_bash(cmd)
         print(f"\n环境变量测试:\n{result['stdout']}")
 
-    finally:
-        env.teardown()
-
 
 def main():
     """运行所有示例"""
     print("\n" + "=" * 60)
-    print("本地环境 (LocalEnv) 使用示例")
+    print("本地 Session (LocalSession) 使用示例")
     print("=" * 60)
 
     example_basic_session()

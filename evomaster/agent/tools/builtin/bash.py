@@ -80,7 +80,8 @@ class BashTool(BaseTool):
         )
         
         # 构建输出
-        output = result.get("stdout", "") or result.get("output", "")
+        # 优先使用合并输出（stdout+stderr），保证报错可见
+        output = result.get("output", "") or result.get("stdout", "")
         exit_code = result.get("exit_code", -1)
         working_dir = result.get("working_dir", "")
         
