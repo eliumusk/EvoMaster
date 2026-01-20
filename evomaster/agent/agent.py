@@ -385,6 +385,7 @@ Always be careful with file operations and bash commands.
 """
 
     def _get_system_prompt(self) -> str:
+        # TODO: 这里需要改英文
         """获取系统提示词，动态添加工作目录信息"""
         working_dir = self.session.config.workspace_path
         working_dir_info = f"\n\n重要提示：当前工作目录是 {working_dir}。你必须在这个目录下进行所有操作，不能切换工作目录。所有文件操作、命令执行都必须在工作目录 {working_dir} 下进行。"
