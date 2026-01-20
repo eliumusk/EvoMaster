@@ -78,18 +78,64 @@ class BasePlayground:
         else:
             self.log_path = None
 
+    def _load_system_prompt_from_file(self) -> None:
+        """从文件加载 system prompt
+
+        必须在配置中指定 system_prompt_file，prompt 只能从文件加载。
+        这种设计方便 multi-agent 扩展，每个 agent 可以有独立的 prompt 文件。
+
+        配置示例：
+        system_prompt_file: "prompts/system_prompt.txt"  # 相对于 config_dir
+        或
+        system_prompt_file: "/absolute/path/to/prompt.txt"  # 绝对路径
+        """
+        # 检查是否配置了 system_prompt_file
+        prompt_file = getattr(self.config, 'system_prompt_file', None)
+
+        if not prompt_file:
+            raise ValueError(
+                "system_prompt_file not configured in config.yaml\n"
+                "Please add: system_prompt_file: 'prompts/system_prompt.txt'"
+            )
+
+        # 解析文件路径（支持相对路径和绝对路径）
+        prompt_path = Path(prompt_file)
+        if not prompt_path.is_absolute():
+            prompt_path = self.config_dir / prompt_file
+
+        # 读取文件内容
+        if not prompt_path.exists():
+            raise FileNotFoundError(
+                f"System prompt file not found: {prompt_path}\n"
+                f"Please create the file or update system_prompt_file in config.yaml"
+            )
+
+        try:
+            with open(prompt_path, 'r', encoding='utf-8') as f:
+                system_prompt = f.read()
+
+            # 设置到配置对象
+            self.config.system_prompt = system_prompt
+            self.logger.info(f"Loaded system prompt from: {prompt_path}")
+        except Exception as e:
+            raise RuntimeError(f"Failed to load system prompt from {prompt_path}: {e}")
+
     def setup(self) -> None:
         """初始化所有组件
 
         具体实现包括：
-        1. 创建 LLM
-        2. 创建 Session（如果尚未创建）
-        3. 创建工具
-        4. 创建 Agent
+        1. 加载 system prompt（如果配置了 system_prompt_file）
+        2. 创建 LLM
+        3. 创建 Session（如果尚未创建）
+        4. 创建工具
+        5. 创建 Agent
 
         子类可以覆盖此方法添加额外逻辑。
         """
         self.logger.info("Setting up playground...")
+
+        # 0. 加载 system prompt 文件（如果配置了）
+        self._load_system_prompt_from_file()
 
         # 1. 创建 LLM
         llm_config_dict = self.config_manager.get_llm_config()

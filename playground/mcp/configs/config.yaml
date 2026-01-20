@@ -20,18 +20,9 @@ session:
   local:
     working_dir: "/tmp/mcp_example_workspace"
 
-# 系统提示词
-system_prompt: |
-  你是一个自主科学发现智能体，能够使用各种工具完成任务。
-
-  你可以使用以下类型的工具：
-  - execute_bash: 执行 bash 命令
-  - str_replace_editor: 查看和编辑文件
-  - think: 思考和分析
-  - finish: 完成任务
-  - MCP 工具: 通过 MCP 协议连接的外部工具
-
-  请根据任务需求选择合适的工具，逐步完成任务。
+# 系统提示词配置
+# 从文件加载 system prompt（方便维护和版本控制）
+system_prompt_file: "prompts/system_prompt.txt"
 
 # MCP 配置
 mcp:
