@@ -1,0 +1,37 @@
+"""Agent Builder Playground - 继承 BasePlayground
+
+针对 Agent 生成场景的定制化 Playground 实现。
+"""
+
+import logging
+from pathlib import Path
+
+from evomaster.core import BasePlayground
+
+
+class AgentBuilderPlayground(BasePlayground):
+    """Agent Builder Playground
+
+    继承 BasePlayground，针对自动生成 playground 的场景进行定制。
+
+    当前使用默认实现：
+    - 使用 BasePlayground 的 run() 方法
+    - 使用 BaseExp 进行实验
+    - 不需要自定义初始化逻辑
+
+    如果未来需要自定义：
+    - 覆盖 setup() 添加额外初始化
+    - 覆盖 _create_exp() 使用自定义 Exp 类
+    """
+
+    def __init__(self, config_dir: Path = None):
+        """初始化 AgentBuilderPlayground
+
+        Args:
+            config_dir: 配置目录路径，默认为 agent-builder/configs
+        """
+        if config_dir is None:
+            config_dir = Path(__file__).parent.parent / "configs"
+
+        super().__init__(config_dir=config_dir)
+        self.logger = logging.getLogger(self.__class__.__name__)
