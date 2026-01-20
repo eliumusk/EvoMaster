@@ -16,6 +16,23 @@ from pydantic import BaseModel, Field
 from evomaster.utils.types import AssistantMessage, Dialog, FunctionCall, ToolCall
 
 
+def truncate_content(content: str, max_length: int = 5000, head_length: int = 2500, tail_length: int = 2500) -> str:
+    """截断内容，如果超过最大长度，保留开头和结尾部分
+    
+    Args:
+        content: 要截断的内容
+        max_length: 最大长度阈值，超过此长度才截断
+        head_length: 保留的开头部分长度
+        tail_length: 保留的结尾部分长度
+    
+    Returns:
+        截断后的内容
+    """
+    if len(content) <= max_length:
+        return content
+    return content[:head_length] + "\n... [truncated] ...\n" + content[-tail_length:]
+
+
 class LLMConfig(BaseModel):
     """LLM 配置"""
     provider: Literal["openai", "anthropic"] = Field(description="LLM 提供商")
@@ -151,8 +168,8 @@ class BaseLLM(ABC):
                 role = msg.get("role", "unknown")
                 content = msg.get("content", "")
                 # 截断过长的内容
-                if isinstance(content, str) and len(content) > 1000:
-                    content = content[:1000] + "... [truncated]"
+                if isinstance(content, str):
+                    content = truncate_content(content)
                 self.logger.info(f"  [{i+1}] {role}: {content}")
             self._logged_message_count = len(messages)
         else:
@@ -163,8 +180,8 @@ class BaseLLM(ABC):
                     role = msg.get("role", "unknown")
                     content = msg.get("content", "")
                     # 截断过长的内容
-                    if isinstance(content, str) and len(content) > 1000:
-                        content = content[:1000] + "... [truncated]"
+                    if isinstance(content, str):
+                        content = truncate_content(content)
                     self.logger.info(f"  [{self._logged_message_count + i + 1}] {role}: {content}")
                 self._logged_message_count = len(messages)
             else:
@@ -181,9 +198,7 @@ class BaseLLM(ABC):
         self.logger.info("LLM Response:")
         if response.content:
             # 截断过长的内容
-            content = response.content
-            if len(content) > 1000:
-                content = content[:1000] + "... [truncated]"
+            content = truncate_content(response.content)
             self.logger.info(f"Content: {content}")
         if response.tool_calls:
             self.logger.info(f"Tool Calls: {[tc.function.name for tc in response.tool_calls]}")

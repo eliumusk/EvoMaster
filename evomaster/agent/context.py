@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field
 
 if TYPE_CHECKING:
     from evomaster.utils.types import Dialog, Message
+else:
+    from evomaster.utils.types import Dialog, Message
 
 
 class TruncationStrategy(str, Enum):

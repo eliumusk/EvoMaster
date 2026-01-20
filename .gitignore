@@ -8,3 +8,4 @@ logs/
 results.json
 playground/minimal-docker/workspace
 playground/minimal/workspace
+playground/minimal_multi_agent/workspace
