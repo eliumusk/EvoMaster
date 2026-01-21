@@ -54,8 +54,8 @@ def main():
         logger.info("Starting EvoMaster Minimal Playground")
         logger.info("=" * 60)
 
-        # 指定配置目录
-        config_dir = Path(__file__).parent / "configs"
+        # 配置目录在 configs/agent/minimal/
+        config_dir = Path(__file__).parent.parent.parent / "configs" / "agent" / "minimal"
 
         # 创建 Playground（直接使用基类）
         playground = BasePlayground(config_dir=config_dir)
@@ -81,7 +81,8 @@ def main():
         logger.error(f"Error: {e}", exc_info=True)
         # 即使出错也尝试保存日志
         try:
-            playground = BasePlayground(config_dir=Path(__file__).parent / "configs")
+            config_dir = Path(__file__).parent.parent.parent / "configs" / "agent" / "minimal"
+            playground = BasePlayground(config_dir=config_dir)
             _save_log_file(playground, logger)
         except:
             pass

@@ -5,6 +5,7 @@
 
 import json
 import logging
+from pathlib import Path
 from evomaster.utils.types import TaskInstance
 
 
@@ -26,6 +27,15 @@ class BaseExp:
         self.config = config
         self.results = []
         self.logger = logging.getLogger(self.__class__.__name__)
+        self.run_dir = None
+
+    def set_run_dir(self, run_dir: str | Path) -> None:
+        """设置 run 目录
+
+        Args:
+            run_dir: Run 目录路径
+        """
+        self.run_dir = Path(run_dir)
 
     def run(self, task_description: str, task_id: str = "exp_001") -> dict:
         """运行一次实验
