@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict
 if TYPE_CHECKING:
     from evomaster.utils.types import FunctionSpec, ToolSpec
     from evomaster.agent.session import BaseSession
+    from evomaster.skills import SkillRegistry
 
 
 class ToolError(Exception):
@@ -183,19 +184,30 @@ class ToolRegistry:
         return len(self._tools)
 
 
-def create_default_registry() -> ToolRegistry:
-    """创建默认的工具注册中心，包含所有内置工具"""
+def create_default_registry(skill_registry: SkillRegistry | None = None) -> ToolRegistry:
+    """创建默认的工具注册中心，包含所有内置工具
+
+    Args:
+        skill_registry: 可选的 SkillRegistry 实例，如果提供则注册 SkillTool
+    """
     from .bash import BashTool
     from .editor import EditorTool
     from .think import ThinkTool
     from .finish import FinishTool
-    
+
     registry = ToolRegistry()
-    registry.register_many([
+    tools = [
         BashTool(),
         EditorTool(),
         ThinkTool(),
         FinishTool(),
-    ])
+    ]
+
+    # 如果提供了 skill_registry，注册 SkillTool
+    if skill_registry is not None:
+        from .skill import SkillTool
+        tools.append(SkillTool(skill_registry))
+
+    registry.register_many(tools)
     return registry
 

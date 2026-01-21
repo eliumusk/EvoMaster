@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from evomaster.utils import BaseLLM
     from .session import BaseSession
     from .tools import ToolRegistry
+    from evomaster.skills import SkillRegistry
 
 
 class AgentConfig(BaseModel):
@@ -59,6 +60,7 @@ class BaseAgent(ABC):
         session: BaseSession,
         tools: ToolRegistry,
         config: AgentConfig | None = None,
+        skill_registry: SkillRegistry | None = None,
     ):
         """初始化 Agent
 
@@ -67,11 +69,13 @@ class BaseAgent(ABC):
             session: 环境会话，用于执行工具
             tools: 工具注册中心
             config: Agent 配置
+            skill_registry: Skills 注册中心（可选）
         """
         self.llm = llm
         self.session = session
         self.tools = tools
         self.config = config or AgentConfig()
+        self.skill_registry = skill_registry
 
         # 上下文管理器
         self.context_manager = ContextManager(self.config.context_config)
@@ -286,6 +290,7 @@ class Agent(BaseAgent):
         tools: ToolRegistry,
         system_prompt: str | None = None,
         config: AgentConfig | None = None,
+        skill_registry: SkillRegistry | None = None,
     ):
         """初始化 Agent
 
@@ -295,27 +300,44 @@ class Agent(BaseAgent):
             tools: 工具注册中心
             system_prompt: 自定义系统提示词
             config: Agent 配置
+            skill_registry: Skills 注册中心（可选）
         """
-        super().__init__(llm, session, tools, config)
+        super().__init__(llm, session, tools, config, skill_registry)
         self._system_prompt = system_prompt or self._default_system_prompt()
 
     def _default_system_prompt(self) -> str:
         """默认系统提示词"""
-        return """You are a helpful AI assistant that can execute tasks using tools.
+        prompt = """You are a helpful AI assistant that can execute tasks using tools.
 
 You have access to the following tools:
 - execute_bash: Execute bash commands in a terminal
 - str_replace_editor: View, create, and edit files
 - think: Think about the problem (does not affect the environment)
 - finish: Signal that you have completed the task
+"""
 
+        # 如果有 skill_registry，添加 skills 信息
+        if self.skill_registry is not None:
+            skills_info = self.skill_registry.get_meta_info_context()
+            if skills_info:
+                prompt += f"\n{skills_info}\n"
+                prompt += """
+You can use the 'use_skill' tool to:
+1. Get detailed information about a skill: action='get_info'
+2. Get reference documentation: action='get_reference'
+3. Run scripts from Operator skills: action='run_script'
+"""
+
+        prompt += """
 When you need to complete a task:
 1. First understand what needs to be done
-2. Use the available tools to accomplish the task
-3. When finished, use the finish tool to signal completion
+2. Check if any available skills can help you
+3. Use the available tools to accomplish the task
+4. When finished, use the finish tool to signal completion
 
 Always be careful with file operations and bash commands.
 """
+        return prompt
 
     def _get_system_prompt(self) -> str:
         return self._system_prompt
