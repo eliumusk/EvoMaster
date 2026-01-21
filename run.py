@@ -47,6 +47,12 @@ def parse_args():
 
   # 指定 run 目录
   python run.py --agent minimal --task "分析数据" --run-dir runs/my_experiment
+
+  # 批量任务（串行）
+  python run.py --agent minimal --task-file tasks.json
+
+  # 批量任务（并行）
+  python run.py --agent minimal --task-file tasks.json --parallel
         """
     )
 
@@ -61,12 +67,17 @@ def parse_args():
         help="配置文件路径（默认：configs/agent/{agent}/config.yaml）"
     )
 
-    parser.add_argument(
+    # 任务输入（互斥）
+    task_group = parser.add_mutually_exclusive_group(required=True)
+    task_group.add_argument(
         "--task",
-        help="任务描述"
+        help="单个任务描述"
     )
-
-    parser.add_argument(
+    task_group.add_argument(
+        "--task-file",
+        help="包含多个任务的 JSON 文件路径"
+    )
+    task_group.add_argument(
         "--interactive",
         action="store_true",
         help="交互式模式（手动输入任务）"
@@ -75,6 +86,12 @@ def parse_args():
     parser.add_argument(
         "--run-dir",
         help="指定 run 目录（默认自动创建 runs/{agent}_{timestamp}/）"
+    )
+
+    parser.add_argument(
+        "--parallel",
+        action="store_true",
+        help="并行执行多个任务（仅在使用 --task-file 时有效）"
     )
 
     return parser.parse_args()
@@ -116,6 +133,169 @@ def get_task_description(args):
     # 既没有 --task 也没有 --interactive
     print("❌ 错误：请使用 --task 提供任务描述或使用 --interactive 进入交互式模式")
     sys.exit(1)
+
+
+def parse_task_file(task_file_path: Path):
+    """解析任务 JSON 文件
+
+    Args:
+        task_file_path: JSON 文件路径
+
+    Returns:
+        任务列表，每个任务包含 {id, description} 字段
+    """
+    import json
+
+    with open(task_file_path, 'r', encoding='utf-8') as f:
+        tasks_raw = json.load(f)
+
+    if not isinstance(tasks_raw, list):
+        raise ValueError(f"任务文件格式错误：期望列表，实际为 {type(tasks_raw).__name__}")
+
+    tasks = []
+    for idx, task in enumerate(tasks_raw):
+        if isinstance(task, str):
+            # 兼容简单列表格式：["任务1", "任务2"]
+            task_obj = {"description": task}
+        elif isinstance(task, dict):
+            task_obj = task.copy()
+        else:
+            raise ValueError(f"任务 {idx} 格式错误：期望字符串或字典，实际为 {type(task).__name__}")
+
+        # 自动生成 ID（如果没有）
+        if "id" not in task_obj:
+            task_obj["id"] = f"task_{idx}"
+
+        # 验证必需字段
+        if "description" not in task_obj:
+            raise ValueError(f"任务 {idx} 缺少必需字段 'description'")
+
+        tasks.append(task_obj)
+
+    return tasks
+
+
+def run_single_task(agent_name: str, config_path: Path, run_dir: Path,
+                    task_id: str, task_description: str):
+    """运行单个任务（在主进程中）
+
+    注意：这个函数在主进程中运行，不是在独立进程中。
+    每个任务有独立的 workspace，通过 task_id 区分。
+
+    Args:
+        agent_name: Agent 名称
+        config_path: 配置文件路径
+        run_dir: 运行目录
+        task_id: 任务 ID
+        task_description: 任务描述
+
+    Returns:
+        任务结果字典
+    """
+    logger = logging.getLogger(__name__)
+
+    try:
+        # 加载 Playground
+        playground = get_playground_class(agent_name, config_path=config_path)
+
+        # 设置 run_dir 和 task_id（会创建独立的 workspace）
+        playground.set_run_dir(run_dir, task_id=task_id)
+
+        # 运行任务
+        result = playground.run(task_description=task_description)
+        result["task_id"] = task_id
+
+        logger.info(f"✅ Task {task_id} completed: {result['status']}")
+        return result
+
+    except Exception as e:
+        logger.error(f"❌ Task {task_id} failed: {e}", exc_info=True)
+        return {
+            "task_id": task_id,
+            "status": "failed",
+            "error": str(e),
+            "steps": 0
+        }
+
+
+def run_tasks_sequential(agent_name: str, config_path: Path, run_dir: Path,
+                         tasks: list):
+    """串行运行多个任务
+
+    Args:
+        agent_name: Agent 名称
+        config_path: 配置文件路径
+        run_dir: 运行目录
+        tasks: 任务列表
+
+    Returns:
+        所有任务的结果列表
+    """
+    results = []
+    for task in tasks:
+        result = run_single_task(
+            agent_name,
+            config_path,
+            run_dir,
+            task["id"],
+            task["description"]
+        )
+        results.append(result)
+    return results
+
+
+def run_tasks_parallel(agent_name: str, config_path: Path, run_dir: Path,
+                       tasks: list, max_workers: int = 4):
+    """并行运行多个任务
+
+    使用 ProcessPoolExecutor 并行执行任务。
+
+    Args:
+        agent_name: Agent 名称
+        config_path: 配置文件路径
+        run_dir: 运行目录
+        tasks: 任务列表
+        max_workers: 最大并行进程数
+
+    Returns:
+        所有任务的结果列表
+    """
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+
+    logger = logging.getLogger(__name__)
+    results = []
+
+    with ProcessPoolExecutor(max_workers=max_workers) as executor:
+        # 提交所有任务
+        future_to_task = {
+            executor.submit(
+                run_single_task,
+                agent_name,
+                config_path,
+                run_dir,
+                task["id"],
+                task["description"]
+            ): task
+            for task in tasks
+        }
+
+        # 收集结果
+        for future in as_completed(future_to_task):
+            task = future_to_task[future]
+            try:
+                result = future.result()
+                results.append(result)
+            except Exception as e:
+                logger.error(f"❌ Task {task['id']} failed: {e}")
+                results.append({
+                    "task_id": task["id"],
+                    "status": "failed",
+                    "error": str(e),
+                    "steps": 0
+                })
+
+    return results
+
 
 
 def auto_import_playgrounds():
@@ -185,8 +365,27 @@ def main():
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         run_dir = project_root / "runs" / f"{args.agent}_{timestamp}"
 
-    # 3. 获取任务描述
-    task_description = get_task_description(args)
+    # 3. 解析任务
+    if args.task_file:
+        # 批量任务模式
+        task_file = Path(args.task_file)
+        if not task_file.exists():
+            logger.error(f"任务文件不存在: {task_file}")
+            sys.exit(1)
+
+        try:
+            tasks = parse_task_file(task_file)
+            logger.info(f"📋 加载了 {len(tasks)} 个任务")
+        except Exception as e:
+            logger.error(f"解析任务文件失败: {e}")
+            sys.exit(1)
+    else:
+        # 单任务模式
+        task_description = get_task_description(args)
+        tasks = [{
+            "id": "task_0",
+            "description": task_description
+        }]
 
     # 4. 打印运行信息
     logger.info("=" * 60)
@@ -195,34 +394,60 @@ def main():
     logger.info(f"Agent: {args.agent}")
     logger.info(f"Config: {config_path}")
     logger.info(f"Run Directory: {run_dir}")
+    logger.info(f"Tasks: {len(tasks)}")
+    if len(tasks) > 1:
+        mode = "并行" if args.parallel else "串行"
+        logger.info(f"执行模式: {mode}")
     logger.info("=" * 60)
 
-    # 5. 创建 Playground 并运行
+    # 5. 运行任务
     try:
-        # 使用注册表加载 Playground（支持自定义实现）
-        playground = get_playground_class(args.agent, config_path=config_path)
+        if len(tasks) > 1 and args.parallel:
+            # 并行模式
+            logger.info("🔄 并行执行任务...")
+            results = run_tasks_parallel(args.agent, config_path, run_dir, tasks)
+        else:
+            # 串行模式（包括单任务）
+            if len(tasks) > 1:
+                logger.info("🔄 串行执行任务...")
+            results = run_tasks_sequential(args.agent, config_path, run_dir, tasks)
 
-        # 设置 run_dir（会自动创建目录结构并复制配置）
-        playground.set_run_dir(run_dir)
-
-        # 运行实验
-        result = playground.run(
-            task_description=task_description,
-        )
-
-        # 输出结果
+        # 6. 输出结果
         logger.info("=" * 60)
-        logger.info("✅ 实验完成")
+        logger.info("✅ 所有任务完成")
         logger.info("=" * 60)
-        logger.info(f"状态: {result['status']}")
-        logger.info(f"步数: {result['steps']}")
+
+        # 统计结果
+        success_count = sum(1 for r in results if r.get('status') == 'success')
+        failed_count = len(results) - success_count
+
+        if len(tasks) == 1:
+            # 单任务模式：显示详细结果
+            result = results[0]
+            logger.info(f"状态: {result['status']}")
+            logger.info(f"步数: {result.get('steps', 0)}")
+        else:
+            # 批量任务模式：显示汇总和每个任务状态
+            logger.info(f"成功: {success_count}/{len(results)}")
+            logger.info(f"失败: {failed_count}/{len(results)}")
+            logger.info("")
+            logger.info("任务状态:")
+            for result in results:
+                status_icon = "✅" if result.get('status') == 'success' else "❌"
+                logger.info(f"  {status_icon} {result['task_id']}: {result['status']} ({result.get('steps', 0)} steps)")
+
+        logger.info("")
         logger.info(f"结果目录: {run_dir}")
         logger.info(f"  - 配置: {run_dir}/config.yaml")
         logger.info(f"  - 日志: {run_dir}/logs/")
         logger.info(f"  - 轨迹: {run_dir}/trajectories/")
+        if len(tasks) > 1:
+            logger.info(f"  - Workspaces: {run_dir}/workspaces/")
+        else:
+            logger.info(f"  - Workspace: {run_dir}/workspace/")
         logger.info("=" * 60)
 
-        return 0
+        return 0 if failed_count == 0 else 1
 
     except Exception as e:
         logger.error(f"运行失败: {e}", exc_info=True)

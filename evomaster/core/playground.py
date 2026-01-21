@@ -65,39 +65,112 @@ class BasePlayground:
         self.agent = None
         self.tools = None
 
-    def set_run_dir(self, run_dir: str | Path) -> None:
+    def set_run_dir(self, run_dir: str | Path, task_id: str | None = None) -> None:
         """设置 run 目录并创建目录结构
 
         创建以下目录结构：
         - run_dir/config.yaml (配置文件副本)
         - run_dir/logs/ (日志文件)
         - run_dir/trajectories/ (对话轨迹)
+        - run_dir/workspace/ 或 run_dir/workspaces/{task_id}/ (工作空间)
 
         Args:
             run_dir: Run 目录路径
+            task_id: 任务 ID（可选）。如果提供，workspace 会创建在 workspaces/{task_id} 下，
+                    用于批量任务场景
         """
         self.run_dir = Path(run_dir)
+        self.task_id = task_id
         self.run_dir.mkdir(parents=True, exist_ok=True)
 
         # 创建子目录
         (self.run_dir / "logs").mkdir(exist_ok=True)
         (self.run_dir / "trajectories").mkdir(exist_ok=True)
 
-        # 复制配置文件到 run_dir
-        if self.config_path.exists():
-            shutil.copy2(self.config_path, self.run_dir / "config.yaml")
-            self.logger.info(f"Copied config to: {self.run_dir / 'config.yaml'}")
+        # 复制配置文件到 run_dir（只在第一个 task 时复制，避免并发冲突）
+        config_copy = self.run_dir / "config.yaml"
+        if self.config_path.exists() and not config_copy.exists():
+            shutil.copy2(self.config_path, config_copy)
+            self.logger.info(f"Copied config to: {config_copy}")
+
+        # 创建 workspace 目录
+        if task_id:
+            # 批量任务模式：workspaces/{task_id}/
+            (self.run_dir / "workspaces").mkdir(exist_ok=True)
+            workspace_path = self.run_dir / "workspaces" / task_id
+            workspace_path.mkdir(exist_ok=True)
+        else:
+            # 单任务模式：workspace/
+            workspace_path = self.run_dir / "workspace"
+            workspace_path.mkdir(exist_ok=True)
+
+        # 动态更新配置中的 workspace_path
+        self._update_workspace_path(workspace_path)
 
         # 设置日志文件到 run_dir/logs/
         self._setup_logging()
 
         self.logger.info(f"Run directory: {self.run_dir}")
+        if task_id:
+            self.logger.info(f"Task ID: {task_id}")
+            self.logger.info(f"Workspace: {workspace_path}")
+
+    def _update_workspace_path(self, workspace_path: Path) -> None:
+        """动态更新配置中的 workspace_path
+
+        在 Session 创建之前调用，确保 Session 使用 run_dir 下的 workspace。
+
+        Args:
+            workspace_path: 新的 workspace 路径（通常是 run_dir/workspace 或 run_dir/workspaces/{task_id}）
+        """
+        workspace_path_str = str(workspace_path.absolute())
+
+        # 更新 session 配置中的 workspace_path 和 working_dir
+        if hasattr(self.config, 'session'):
+            session_config = self.config.session
+
+            # 对于 dict 类型的配置
+            if isinstance(session_config, dict):
+                session_type = session_config.get('type', 'local')
+
+                # 更新 Local Session
+                if session_type == 'local' and 'local' in session_config:
+                    session_config['local']['workspace_path'] = workspace_path_str
+                    session_config['local']['working_dir'] = workspace_path_str
+                    self.logger.debug(f"Updated local workspace path to: {workspace_path_str}")
+
+                # 更新 Docker Session
+                elif session_type == 'docker' and 'docker' in session_config:
+                    docker_config = session_config['docker']
+                    container_workspace = docker_config.get('working_dir', '/workspace')
+
+                    # 更新 volumes 挂载
+                    if 'volumes' not in docker_config:
+                        docker_config['volumes'] = {}
+                    docker_config['volumes'][workspace_path_str] = container_workspace
+
+                    # 更新 workspace_path
+                    docker_config['workspace_path'] = container_workspace
+                    docker_config['working_dir'] = container_workspace
+
+                    self.logger.debug(f"Updated Docker volume: {workspace_path_str} -> {container_workspace}")
+
+            # 对于 Pydantic 模型（如果已加载）
+            elif hasattr(session_config, 'local') and hasattr(session_config.local, 'workspace_path'):
+                session_config.local.workspace_path = workspace_path_str
+                session_config.local.working_dir = workspace_path_str
+            elif hasattr(session_config, 'docker') and hasattr(session_config.docker, 'workspace_path'):
+                session_config.docker.workspace_path = workspace_path_str
+                session_config.docker.working_dir = workspace_path_str
+
+        self.logger.info(f"Updated workspace path to: {workspace_path_str}")
+
 
     def _setup_logging(self) -> None:
         """设置日志文件路径
 
         优先级：
-        1. 如果设置了 run_dir，则使用 run_dir/logs/evomaster.log
+        1. 如果设置了 run_dir，则使用 run_dir/logs/{task_id}.log 或 run_dir/logs/evomaster.log
         2. 否则使用配置文件中的 log_path
         3. 如果都没有，则不记录到文件
         """
@@ -112,7 +185,12 @@ class BasePlayground:
         log_file = None
         if self.run_dir:
             # 优先使用 run_dir
-            log_file = self.run_dir / "logs" / "evomaster.log"
+            if hasattr(self, 'task_id') and self.task_id:
+                # 批量任务模式：使用 task_id.log
+                log_file = self.run_dir / "logs" / f"{self.task_id}.log"
+            else:
+                # 单任务模式：使用 evomaster.log
+                log_file = self.run_dir / "logs" / "evomaster.log"
         else:
             # 使用配置文件中的路径
             log_path = getattr(self.config.logging, 'log_path', None)
@@ -431,7 +509,14 @@ class BasePlayground:
                 exp.save_results(output_file)
             elif self.run_dir:
                 # 如果设置了 run_dir，则自动保存到 trajectories/
-                trajectory_file = self.run_dir / "trajectories" / "trajectory.json"
+                if hasattr(self, 'task_id') and self.task_id:
+                    # 批量任务模式：保存到 trajectories/{task_id}/trajectory.json
+                    trajectory_dir = self.run_dir / "trajectories" / self.task_id
+                    trajectory_dir.mkdir(parents=True, exist_ok=True)
+                    trajectory_file = trajectory_dir / "trajectory.json"
+                else:
+                    # 单任务模式：保存到 trajectories/trajectory.json
+                    trajectory_file = self.run_dir / "trajectories" / "trajectory.json"
                 exp.save_results(str(trajectory_file))
 
             return result
