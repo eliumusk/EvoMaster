@@ -19,6 +19,7 @@ project_root = Path(__file__).parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 import unittest
+import tempfile
 from pathlib import Path
 from unittest.mock import Mock, MagicMock
 
@@ -88,16 +89,32 @@ class TestAgentContextManagement(unittest.TestCase):
             description="测试任务",
             input_data={}
         )
+        
+        # 创建临时提示词文件（在测试期间保持存在）
+        self.tmpdir = tempfile.mkdtemp()
+        tmpdir_path = Path(self.tmpdir)
+        self.system_prompt_file = tmpdir_path / "system_prompt.txt"
+        self.user_prompt_file = tmpdir_path / "user_prompt.txt"
+        
+        self.system_prompt_file.write_text("You are a test assistant.")
+        self.user_prompt_file.write_text("Complete the test task.")
+    
+    def tearDown(self):
+        """清理测试环境"""
+        import shutil
+        if hasattr(self, 'tmpdir'):
+            shutil.rmtree(self.tmpdir, ignore_errors=True)
     
     def create_agent(self, context_config=None):
         """创建 Agent 实例"""
         agent_config = AgentConfig(context_config=context_config or ContextConfig())
+        
         return Agent(
             llm=self.llm,
             session=self.session,
             tools=self.tools,
-            system_prompt="You are a test assistant.",
-            user_prompt="Complete the test task.",
+            system_prompt_file=str(self.system_prompt_file),
+            user_prompt_file=str(self.user_prompt_file),
             config=agent_config,
             enable_tools=False,  # 禁用工具调用以简化测试
         )

@@ -215,80 +215,22 @@ class BasePlayground:
         else:
             self.log_path = None
 
-    def _load_system_prompt_from_file(self) -> None:
-        """从文件加载 system prompt
+    def _setup_llm_config(self) -> dict:
+        """准备 LLM 配置
 
-        必须在配置中指定 system_prompt_file，prompt 只能从文件加载。
-        这种设计方便 multi-agent 扩展，每个 agent 可以有独立的 prompt 文件。
-
-        配置示例：
-        system_prompt_file: "prompts/system_prompt.txt"  # 相对于 config_dir
-        或
-        system_prompt_file: "/absolute/path/to/prompt.txt"  # 绝对路径
+        Returns:
+            LLM 配置字典
         """
-        # 检查是否配置了 system_prompt_file
-        prompt_file = getattr(self.config, 'system_prompt_file', None)
-
-        if not prompt_file:
-            raise ValueError(
-                "system_prompt_file not configured in config.yaml\n"
-                "Please add: system_prompt_file: 'prompts/system_prompt.txt'"
-            )
-
-        # 解析文件路径（支持相对路径和绝对路径）
-        prompt_path = Path(prompt_file)
-        if not prompt_path.is_absolute():
-            prompt_path = self.config_dir / prompt_file
-
-        # 读取文件内容
-        if not prompt_path.exists():
-            raise FileNotFoundError(
-                f"System prompt file not found: {prompt_path}\n"
-                f"Please create the file or update system_prompt_file in config.yaml"
-            )
-
-        try:
-            with open(prompt_path, 'r', encoding='utf-8') as f:
-                system_prompt = f.read()
-
-            # 设置到配置对象
-            self.config.system_prompt = system_prompt
-            self.logger.info(f"Loaded system prompt from: {prompt_path}")
-        except Exception as e:
-            raise RuntimeError(f"Failed to load system prompt from {prompt_path}: {e}")
-
-    def setup(self) -> None:
-        """初始化所有组件
-
-        具体实现包括：
-        1. 加载 system prompt（如果配置了 system_prompt_file）
-        2. 创建 LLM
-        3. 创建 Session（如果尚未创建）
-        4. 创建工具
-        5. 创建 Agent
-
-        子类可以覆盖此方法添加额外逻辑。
-        """
-        self.logger.info("Setting up playground...")
-
-        # 0. 加载 system prompt 文件（如果配置了）
-        self._load_system_prompt_from_file()
-
-        # 1. 创建 LLM
         llm_config_dict = self.config_manager.get_llm_config()
-        
-        # 获取 LLM 输出配置
-        llm_output_config = self.config.llm_output if hasattr(self.config, 'llm_output') else {}
-        if isinstance(llm_output_config, dict):
-            output_config = llm_output_config
-        else:
-            output_config = {}
-        
-        llm = create_llm(LLMConfig(**llm_config_dict), output_config=output_config)
+        return llm_config_dict
 
-        # 2. 创建 Session（根据配置选择类型，如果尚未创建）
+    def _setup_session(self) -> None:
+        """创建并打开 Session（如果尚未创建）
+
+        根据配置选择 local 或 docker session。
+        """
         if self.session is None:
-            session_type = self.config.session.get("type", "local")  # 默认使用 local
+            session_type = self.config.session.get("type", "local")
             if session_type == "docker":
                 session_config_dict = self.config.session.get("docker", {}).copy()
                 # 同步 working_dir 和 workspace_path
@@ -319,39 +261,188 @@ class BasePlayground:
         else:
             self.logger.debug("Session already open, reusing existing session")
 
-        # 3. 创建工具注册表
+    def _setup_tools(self) -> None:
+        """创建工具注册表并初始化 MCP 工具（如果配置了）"""
+        # 创建工具注册表
         self.tools = create_default_registry()
 
-        # 3.5. 初始化 MCP 工具（如果配置了）
+        # 初始化 MCP 工具（如果配置了）
         self.mcp_manager = None
         if hasattr(self.config, 'mcp') or hasattr(self.config, 'mcp_servers'):
             self.mcp_manager = self._setup_mcp_tools()
 
-        # 4. 创建 Agent
-        from evomaster.agent import Agent, AgentConfig
+    def _get_output_config(self) -> dict:
+        """获取 LLM 输出配置
 
-        agent_config_dict = self.config.agent.copy()
-        system_prompt = agent_config_dict.pop("system_prompt", self.config.system_prompt)
-
-        agent_cfg = AgentConfig(**agent_config_dict)
-
-        # 获取输出配置
+        Returns:
+            输出配置字典
+        """
         llm_output_config = self.config.llm_output if hasattr(self.config, 'llm_output') else {}
         if isinstance(llm_output_config, dict):
-            output_config = llm_output_config
+            return llm_output_config
         else:
-            output_config = {}
+            return {}
 
-        self.agent = Agent(
+    def _create_agent(
+        self,
+        name: str,
+        agent_config: dict,
+        enable_tools: bool = True,
+        llm_config_dict: dict | None = None,
+    ):
+        """创建 Agent 实例
+
+        每个 Agent 使用独立的 LLM 实例，确保日志记录独立。
+
+        Args:
+            name: Agent 名称
+            agent_config: Agent 配置字典
+            enable_tools: 是否启用工具调用
+            llm_config_dict: LLM 配置字典（如果为 None，则从配置管理器获取）
+
+        Returns:
+            Agent 实例
+        """
+        from evomaster.agent import Agent, AgentConfig
+        from evomaster.agent.context import ContextConfig
+        from evomaster.utils import LLMConfig, create_llm
+
+        # 提取 Agent 配置
+        max_turns = agent_config.get('max_turns', 20)
+        context_config_dict = agent_config.get('context', {})
+        context_config = ContextConfig(**context_config_dict)
+        agent_cfg = AgentConfig(max_turns=max_turns, context_config=context_config)
+
+        # 获取输出配置
+        output_config = self._get_output_config()
+
+        # 为每个 Agent 创建独立的 LLM 实例
+        if llm_config_dict is None:
+            llm_config_dict = self._setup_llm_config()
+        llm = create_llm(LLMConfig(**llm_config_dict), output_config=output_config)
+        self.logger.debug(f"Created independent LLM instance for {name} agent")
+
+        # 获取提示词文件路径
+        system_prompt_file = agent_config.get('system_prompt_file')
+        user_prompt_file = agent_config.get('user_prompt_file')
+
+
+        playground_base = Path(str(self.config_dir).replace("configs/agent", "playground"))
+        # 解析 system_prompt_file
+        if system_prompt_file:
+            prompt_path = Path(system_prompt_file)
+            if not prompt_path.is_absolute():
+                # 修改：相对于 playground_base 解析
+                system_prompt_file = str((playground_base / prompt_path).resolve())
+        
+        # 解析 user_prompt_file
+        if user_prompt_file:
+            prompt_path = Path(user_prompt_file)
+            if not prompt_path.is_absolute():
+                # 修改：相对于 playground_base 解析
+                user_prompt_file = str((playground_base / prompt_path).resolve())
+
+        # 获取提示词格式化参数（如果有）
+        prompt_format_kwargs = agent_config.get('prompt_format_kwargs', {})
+
+        # 创建 Agent
+        agent = Agent(
             llm=llm,
             session=self.session,
-            tools=self.tools,
-            system_prompt=system_prompt,
+            tools=self.tools if enable_tools else None,
+            system_prompt_file=system_prompt_file,
+            user_prompt_file=user_prompt_file,
+            prompt_format_kwargs=prompt_format_kwargs,
             config=agent_cfg,
             output_config=output_config,
+            config_dir=self.config_dir,
+            enable_tools=enable_tools,
         )
 
-        self.logger.info("Playground setup complete")
+        return agent
+
+    def setup(self) -> None:
+        """初始化所有组件
+
+        支持单 agent 和多 agent 两种模式：
+        - 如果配置中有 `agents:` 字段，则创建多个 agent（多 agent 模式）
+        - 否则，如果配置中有 `agent:` 字段，则创建单个 agent（单 agent 模式，向后兼容）
+
+        具体实现包括：
+        1. 准备 LLM 配置
+        2. 创建 Session（如果尚未创建）
+        3. 创建工具注册表并初始化 MCP 工具
+        4. 创建 Agent(s)
+
+        子类可以覆盖此方法添加额外逻辑。
+        """
+        self.logger.info("Setting up playground...")
+
+        # 1. 准备 LLM 配置
+        llm_config_dict = self._setup_llm_config()
+        self._llm_config_dict = llm_config_dict  # 保存供子类使用
+
+        # 2. 创建 Session（如果尚未创建）
+        self._setup_session()
+
+        # 3. 创建工具注册表并初始化 MCP 工具
+        self._setup_tools()
+
+        # 4. 创建 Agent(s)
+        agents_config = getattr(self.config, 'agents', None)
+        if agents_config:
+            # 多 agent 模式
+            if not isinstance(agents_config, dict) or not agents_config:
+                raise ValueError(
+                    "Invalid 'agents' configuration. "
+                    "Expected a non-empty dictionary with agent names as keys."
+                )
+            
+            # 创建多个 agent
+            for agent_name, agent_config in agents_config.items():
+                enable_tools = agent_config.get('enable_tools', True)
+                self.agent = self._create_agent(
+                    name=agent_name,
+                    agent_config=agent_config,
+                    enable_tools=enable_tools,
+                    llm_config_dict=llm_config_dict,
+                )
+                self.logger.info(f"{agent_name.capitalize()} Agent created")
+            
+            self.logger.info("Multi-agent playground setup complete")
+        else:
+            # 单 agent 模式（向后兼容）
+            agent_config_dict = getattr(self.config, 'agent', None)
+            if not agent_config_dict:
+                raise ValueError(
+                    "No agent configuration found. "
+                    "Please add either 'agent' or 'agents' section to config.yaml"
+                )
+            
+            # 获取提示词文件路径（如果配置了）并添加到 agent_config_dict
+            system_prompt_file = getattr(self.config, 'system_prompt_file', None)
+            user_prompt_file = getattr(self.config, 'user_prompt_file', None)
+            
+            # 将提示词文件路径添加到 agent_config_dict（如果存在）
+            if system_prompt_file:
+                agent_config_dict = agent_config_dict.copy()
+                agent_config_dict['system_prompt_file'] = system_prompt_file
+            
+            if user_prompt_file:
+                if not isinstance(agent_config_dict, dict):
+                    agent_config_dict = agent_config_dict.copy() if hasattr(agent_config_dict, 'copy') else dict(agent_config_dict)
+                agent_config_dict['user_prompt_file'] = user_prompt_file
+            
+            # 创建单个 agent
+            enable_tools = agent_config_dict.get('enable_tools', True)
+            self.agent = self._create_agent(
+                name="default",
+                agent_config=agent_config_dict,
+                enable_tools=enable_tools,
+                llm_config_dict=llm_config_dict,
+            )
+            
+            self.logger.info("Single-agent playground setup complete")
 
     def _setup_mcp_tools(self):
         """初始化 MCP 工具
