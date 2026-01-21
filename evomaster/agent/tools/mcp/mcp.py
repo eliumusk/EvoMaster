@@ -49,6 +49,7 @@ class MCPTool(BaseTool):
         tool_name: str,
         tool_description: str,
         input_schema: dict,
+        remote_tool_name: str | None = None,
     ):
         """初始化 MCP 工具
 
@@ -65,6 +66,9 @@ class MCPTool(BaseTool):
         self._tool_name = tool_name
         self._tool_description = tool_description
         self._input_schema = input_schema
+        self._remote_tool_name = remote_tool_name
+        # ✅ MCP 专用 event loop（由 MCPToolManager 或 Playground 注入）
+        self._mcp_loop = None
 
         # 覆盖类属性
         self.name = tool_name
@@ -128,49 +132,34 @@ class MCPTool(BaseTool):
     def _call_mcp_tool_sync(self, args: dict) -> Any:
         """同步调用 MCP 工具（内部处理异步）
 
-        处理事件循环的不同情况：
-        1. 如果已有运行中的循环：使用线程池在新循环中执行
-        2. 如果没有循环：直接创建新循环执行
-
-        Args:
-            args: 工具参数
-
-        Returns:
-            MCP 工具返回结果
+        ✅ 关键：禁止 asyncio.run() 产生临时 loop，必须把协程丢到“同一个长期 loop”里执行，
+        否则会出现 anyio/mcp stream 卡死、ClosedResourceError、cancel scope 错位等问题。
         """
+        # 1) 必须有一个被注入的 MCP loop
+        loop = getattr(self, "_mcp_loop", None)
+        if loop is None:
+            raise ToolError(
+                "MCP loop not injected into MCPTool. "
+                "Please set mcp_tool._mcp_loop = <persistent_event_loop> when creating tools."
+            )
+        if loop.is_closed():
+            raise ToolError("MCP loop is closed; cannot call MCP tool")
+
+        coro = self.mcp_connection.call_tool(self._remote_tool_name, args)
+
         try:
-            # 尝试获取当前运行的事件循环
-            try:
-                loop = asyncio.get_running_loop()
-                # 如果已有运行中的循环，使用线程池在新循环中执行
-                with concurrent.futures.ThreadPoolExecutor() as executor:
-                    future = executor.submit(
-                        self._async_call_in_new_loop,
-                        args
-                    )
-                    return future.result(timeout=60)
-            except RuntimeError:
-                # 没有运行中的循环，直接运行
-                return asyncio.run(
-                    self.mcp_connection.call_tool(self._tool_name, args)
-                )
+            # 2) 如果这个 loop 当前没有在运行（最常见：同步 Agent 场景），直接 run_until_complete
+            if not loop.is_running():
+                return loop.run_until_complete(coro)
+
+            # 3) 如果 loop 在运行（比如你把 loop 放到后台线程 run_forever），用线程安全提交
+            fut = asyncio.run_coroutine_threadsafe(coro, loop)
+            return fut.result(timeout=60)
+
         except concurrent.futures.TimeoutError:
-            raise ToolError(f"MCP tool call timed out after 60 seconds")
+            raise ToolError("MCP tool call timed out after 60 seconds")
         except Exception as e:
             raise ToolError(f"Failed to call MCP tool: {str(e)}")
-
-    def _async_call_in_new_loop(self, args: dict) -> Any:
-        """在新的事件循环中调用异步方法
-
-        Args:
-            args: 工具参数
-
-        Returns:
-            MCP 工具返回结果
-        """
-        return asyncio.run(
-            self.mcp_connection.call_tool(self._tool_name, args)
-        )
 
     def _format_mcp_result(self, result: Any) -> str:
         """格式化 MCP 工具返回结果

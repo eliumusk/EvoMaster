@@ -4,7 +4,13 @@
 """
 
 import logging
+import sys
 from pathlib import Path
+
+# 添加项目根目录到 Python 路径，以便导入 evomaster 模块
+project_root = Path(__file__).parent.parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
 
 from evomaster.core import BasePlayground
 
@@ -23,11 +29,21 @@ def main():
     logger = logging.getLogger(__name__)
 
     # 定义任务：使用 MCP 工具
+    # task = """
+    # 使用可用的工具完成以下任务：
+
+    # 1. 列出当前工作目录的文件
+    # 2. 创建一个名为 test.txt 的文件，内容为 "Hello from MCP!"
+    # 3. 读取该文件内容验证
+    # 4. 总结完成的操作
+
+    # 请使用可用的工具（包括 MCP 工具）完成这些操作。
+    # """
     task = """
     使用可用的工具完成以下任务：
 
-    1. 列出当前工作目录的文件
-    2. 创建一个名为 test.txt 的文件，内容为 "Hello from MCP!"
+    1. 调用 stock-analysis_getStockQuote，查询印度股票 “RELIANCE.NS” 的当前报价（symbol="RELIANCE.NS"）。
+    2. 将返回的原始内容保存到本地文件 stock.txt 中
     3. 读取该文件内容验证
     4. 总结完成的操作
 

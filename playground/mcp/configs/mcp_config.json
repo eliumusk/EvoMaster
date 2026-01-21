@@ -5,11 +5,35 @@
       "args": [
         "-y",
         "@modelcontextprotocol/server-filesystem",
-        "/tmp/mcp_workspace"
+        "./playground/mcp/workspace"
       ],
       "env": {
         "DEBUG": "false"
       }
+    },
+    "bing-search": {
+      "command": "npx",
+      "args": ["-y", "bing-cn-mcp"],
+      "env": {
+        "DEBUG": "false"
+      }
+    },
+    "mind-map": {
+      "command": "npx",
+      "args": ["-y", "@lucianaib/mind-map-mcp"],
+      "env": {
+        "DEBUG": "false"
+      }
+    },
+    "bazi": {
+      "command": "npx",
+      "args": ["-y", "bazi-mcp"],
+      "env": { "DEBUG": "false" }
+    },
+    "stock-analysis": {
+      "command": "npx",
+      "args": ["-y", "mcp-stock-analysis"],
+      "env": { "DEBUG": "false" }
     }
   }
 }

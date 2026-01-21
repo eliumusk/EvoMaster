@@ -2,11 +2,11 @@
 
 定义工作流的通用执行逻辑。
 """
-
+import threading
+import asyncio
 import logging
 import sys
 from pathlib import Path
-
 from evomaster.config import ConfigManager
 from evomaster.utils import LLMConfig, create_llm
 from evomaster.agent import create_default_registry
@@ -43,6 +43,9 @@ class BasePlayground:
         self.config_manager = ConfigManager(config_dir=self.config_dir)
         self.config = self.config_manager.load()
         self.logger = logging.getLogger(self.__class__.__name__)
+        self._mcp_loop = None
+        self._mcp_thread = None
+
 
         # 设置日志文件路径（如果配置了）
         self._setup_logging()
@@ -51,7 +54,17 @@ class BasePlayground:
         self.session = None
         self.agent = None
         self.tools = None
+    
+    def _start_loop_in_thread(self) -> threading.Thread:
 
+        def _runner():
+            asyncio.set_event_loop(self._mcp_loop)
+            self._mcp_loop.run_forever()
+
+        t = threading.Thread(target=_runner, daemon=True)
+        t.start()
+        return t
+    
     def _setup_logging(self) -> None:
         """设置日志文件路径
         
@@ -238,7 +251,16 @@ class BasePlayground:
                 except Exception as e:
                     self.logger.error(f"Failed to add MCP server {server_config.get('name')}: {e}")
 
-        asyncio.run(init_mcp_servers())
+        # 创建并保存一个“长期存在”的 loop，专门给 MCP 用
+        if self._mcp_loop is None or self._mcp_loop.is_closed():
+            self._mcp_loop = asyncio.new_event_loop()
+            self._mcp_thread = self._start_loop_in_thread()
+
+        manager.loop = self._mcp_loop
+
+        # ✅ 往 mcp_loop 提交协程
+        future = asyncio.run_coroutine_threadsafe(init_mcp_servers(), self._mcp_loop)
+        future.result()  # 阻塞等待初始化完成（同步代码里只能这么等）
 
         # 9. 注册 MCP 工具到主工具注册表
         manager.register_tools(self.tools)
@@ -331,14 +353,43 @@ class BasePlayground:
         对于 DockerSession，如果 auto_remove=False，则保留容器不关闭 session，
         以便在后续运行中复用同一个容器。
         """
-        # 清理 MCP 连接
         if self.mcp_manager:
             try:
-                import asyncio
-                asyncio.run(self.mcp_manager.cleanup())
-                self.logger.debug("MCP connections cleaned up")
+                loop = self._mcp_loop
+                t = self._mcp_thread
+
+                if loop is not None and not loop.is_closed():
+                    # 1) 先在 MCP loop 里执行异步 cleanup
+                    fut = asyncio.run_coroutine_threadsafe(self.mcp_manager.cleanup(), loop)
+                    fut.result()
+
+                    # 2) 停 loop
+                    if loop.is_running():
+                        loop.call_soon_threadsafe(loop.stop)
+
+                    # 3) 等线程退出 run_forever
+                    if t is not None and t.is_alive():
+                        t.join(timeout=5)
+
+                    # 4) 确认 loop 不跑了再 close
+                    if not loop.is_closed():
+                        loop.close()
+
+                self._mcp_loop = None
+                self._mcp_thread = None
+
             except Exception as e:
                 self.logger.warning(f"Error cleaning up MCP: {e}")
+
+
+        # # 清理 MCP 连接
+        # if self.mcp_manager:
+        #     try:
+        #         import asyncio
+        #         asyncio.run(self.mcp_manager.cleanup())
+        #         self.logger.debug("MCP connections cleaned up")
+        #     except Exception as e:
+        #         self.logger.warning(f"Error cleaning up MCP: {e}")
 
         if self.session:
             # 检查是否是 DockerSession 且配置了保留容器
