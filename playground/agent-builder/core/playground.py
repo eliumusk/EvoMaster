@@ -6,9 +6,10 @@
 import logging
 from pathlib import Path
 
-from evomaster.core import BasePlayground
+from evomaster.core import BasePlayground, register_playground
 
 
+@register_playground("agent-builder")
 class AgentBuilderPlayground(BasePlayground):
     """Agent Builder Playground
 

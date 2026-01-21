@@ -5,7 +5,9 @@
 
 import logging
 import sys
+import shutil
 from pathlib import Path
+from datetime import datetime
 
 from evomaster.config import ConfigManager
 from evomaster.utils import LLMConfig, create_llm
@@ -44,37 +46,85 @@ class BasePlayground:
         self.config = self.config_manager.load()
         self.logger = logging.getLogger(self.__class__.__name__)
 
-        # 设置日志文件路径（如果配置了）
-        self._setup_logging()
+        # Run 目录管理
+        self.run_dir = None
+        self.log_file_handler = None
 
         # 组件存储
         self.session = None
         self.agent = None
         self.tools = None
 
+    def set_run_dir(self, run_dir: str | Path) -> None:
+        """设置 run 目录并创建目录结构
+
+        创建以下目录结构：
+        - run_dir/config.yaml (配置文件副本)
+        - run_dir/logs/ (日志文件)
+        - run_dir/trajectories/ (对话轨迹)
+
+        Args:
+            run_dir: Run 目录路径
+        """
+        self.run_dir = Path(run_dir)
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+
+        # 创建子目录
+        (self.run_dir / "logs").mkdir(exist_ok=True)
+        (self.run_dir / "trajectories").mkdir(exist_ok=True)
+
+        # 复制配置文件到 run_dir
+        config_file = self.config_dir / "config.yaml"
+        if config_file.exists():
+            shutil.copy2(config_file, self.run_dir / "config.yaml")
+            self.logger.info(f"Copied config to: {self.run_dir / 'config.yaml'}")
+
+        # 设置日志文件到 run_dir/logs/
+        self._setup_logging()
+
+        self.logger.info(f"Run directory: {self.run_dir}")
+
     def _setup_logging(self) -> None:
         """设置日志文件路径
-        
-        优化：使用覆盖模式（mode='w'）避免日志累积。
-        如果需要保留历史日志，可以在配置中使用带时间戳的文件名。
+
+        优先级：
+        1. 如果设置了 run_dir，则使用 run_dir/logs/evomaster.log
+        2. 否则使用配置文件中的 log_path
+        3. 如果都没有，则不记录到文件
         """
-        log_path = getattr(self.config.logging, 'log_path', None)
-        if log_path:
-            # 确保日志目录存在
-            log_file = Path(log_path)
-            log_file.parent.mkdir(parents=True, exist_ok=True)
-            
-            # 创建文件处理器（覆盖模式，避免日志累积）
-            file_handler = logging.FileHandler(log_file, mode='w', encoding='utf-8')
-            file_handler.setLevel(getattr(logging, self.config.logging.level))
-            file_handler.setFormatter(logging.Formatter(self.config.logging.format))
-            
-            # 添加到根logger（这样所有logger都会记录到文件）
+        # 移除旧的文件处理器（如果存在）
+        if self.log_file_handler:
             root_logger = logging.getLogger()
-            root_logger.addHandler(file_handler)
-            
-            self.log_path = log_path
-            self.logger.info(f"Logging to file: {log_path} (overwrite mode)")
+            root_logger.removeHandler(self.log_file_handler)
+            self.log_file_handler.close()
+            self.log_file_handler = None
+
+        # 确定日志文件路径
+        log_file = None
+        if self.run_dir:
+            # 优先使用 run_dir
+            log_file = self.run_dir / "logs" / "evomaster.log"
+        else:
+            # 使用配置文件中的路径
+            log_path = getattr(self.config.logging, 'log_path', None)
+            if log_path:
+                log_file = Path(log_path)
+
+        if log_file:
+            # 确保日志目录存在
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+
+            # 创建文件处理器（覆盖模式）
+            self.log_file_handler = logging.FileHandler(log_file, mode='w', encoding='utf-8')
+            self.log_file_handler.setLevel(getattr(logging, self.config.logging.level))
+            self.log_file_handler.setFormatter(logging.Formatter(self.config.logging.format))
+
+            # 添加到根logger
+            root_logger = logging.getLogger()
+            root_logger.addHandler(self.log_file_handler)
+
+            self.log_path = str(log_file)
+            self.logger.info(f"Logging to file: {log_file}")
         else:
             self.log_path = None
 
@@ -341,14 +391,18 @@ class BasePlayground:
 
         子类可以覆盖此方法使用自定义 Exp 类。
         """
-        return BaseExp(self.agent, self.config)
+        exp = BaseExp(self.agent, self.config)
+        # 传递 run_dir 给 Exp
+        if self.run_dir:
+            exp.set_run_dir(self.run_dir)
+        return exp
 
     def run(self, task_description: str, output_file: str | None = None) -> dict:
         """运行工作流
 
         Args:
             task_description: 任务描述
-            output_file: 结果保存文件（可选）
+            output_file: 结果保存文件（可选，如果设置了 run_dir 则自动保存到 trajectories/）
 
         Returns:
             运行结果
@@ -364,7 +418,12 @@ class BasePlayground:
 
             # 保存结果
             if output_file:
+                # 如果指定了 output_file，则使用指定路径
                 exp.save_results(output_file)
+            elif self.run_dir:
+                # 如果设置了 run_dir，则自动保存到 trajectories/
+                trajectory_file = self.run_dir / "trajectories" / "trajectory.json"
+                exp.save_results(str(trajectory_file))
 
             return result
 

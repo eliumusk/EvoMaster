@@ -8,3 +8,5 @@ logs/
 results.json
 playground/minimal-docker/workspace
 playground/minimal/workspace
+
+runs/
