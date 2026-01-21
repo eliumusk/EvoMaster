@@ -1,40 +1,54 @@
-"""多智能体 Playground
+"""多智能体 Playground 实现
 
 展示如何使用多个Agent协作完成任务。
 包含Planning Agent和Coding Agent的工作流。
 """
 
+import json
 import logging
 import sys
 from pathlib import Path
 from typing import Any
 
 # 确保可以导入evomaster模块
-project_root = Path(__file__).parent.parent.parent
+project_root = Path(__file__).parent.parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from evomaster.core import BasePlayground
+from evomaster.core import BasePlayground, register_playground
 from evomaster.agent import Agent, AgentConfig
 from evomaster.agent.context import ContextConfig
 from evomaster.utils.types import TaskInstance
 
 
+@register_playground("minimal_multi_agent")
 class MultiAgentPlayground(BasePlayground):
     """多智能体 Playground
 
     实现Planning Agent和Coding Agent的协作工作流：
     1. Planning Agent分析任务并制定计划
     2. Coding Agent根据计划执行代码任务
+
+    使用方式：
+        # 通过统一入口
+        python run.py --agent minimal_multi_agent --task "任务描述"
+
+        # 或使用独立入口
+        python playground/minimal_multi_agent/main.py
     """
 
-    def __init__(self, config_dir: str | Path | None = None):
+    def __init__(self, config_dir: Path = None, config_path: Path = None):
         """初始化多智能体 Playground
 
         Args:
-            config_dir: 配置目录路径
+            config_dir: 配置目录路径，默认为 configs/agent/minimal_multi_agent/
+            config_path: 配置文件完整路径（如果提供，会覆盖 config_dir）
         """
-        super().__init__(config_dir=config_dir)
+        if config_path is None and config_dir is None:
+            # 默认配置目录
+            config_dir = Path(__file__).parent.parent.parent.parent / "configs" / "agent" / "minimal_multi_agent"
+
+        super().__init__(config_dir=config_dir, config_path=config_path)
         self.logger = logging.getLogger(self.__class__.__name__)
         
         # 存储多个Agent
@@ -168,10 +182,25 @@ class MultiAgentPlayground(BasePlayground):
         system_prompt_file = agent_config.get('system_prompt_file')
         user_prompt_file = agent_config.get('user_prompt_file')
 
+        # 将 prompt 文件路径转换为指向 playground 目录的绝对路径
+        # prompt 文件存放在 playground/minimal_multi_agent/prompts/ 目录下
+        playground_dir = Path(__file__).parent.parent.resolve()
+        if system_prompt_file:
+            prompt_path = Path(system_prompt_file)
+            if not prompt_path.is_absolute():
+                # 如果是相对路径，假设相对于 playground 目录
+                system_prompt_file = str((playground_dir / prompt_path).resolve())
+        if user_prompt_file:
+            prompt_path = Path(user_prompt_file)
+            if not prompt_path.is_absolute():
+                # 如果是相对路径，假设相对于 playground 目录
+                user_prompt_file = str((playground_dir / prompt_path).resolve())
+
         # 获取提示词格式化参数（如果有）
         prompt_format_kwargs = agent_config.get('prompt_format_kwargs', {})
 
         # 创建Agent
+        # 注意：config_dir 仍然使用原来的 config_dir，但 prompt 文件路径已经是绝对路径
         agent = Agent(
             llm=llm,
             session=self.session,
@@ -225,6 +254,7 @@ class MultiAgentPlayground(BasePlayground):
                 )
 
                 planning_trajectory = self.planning_agent.run(planning_task)
+                results['planning_trajectory'] = planning_trajectory
                 
                 # 提取Planning Agent的回答
                 planning_result = self._extract_agent_response(planning_trajectory)
@@ -300,13 +330,12 @@ class MultiAgentPlayground(BasePlayground):
         
         return ""
 
-
     def run(self, task_description: str, output_file: str | None = None) -> dict:
         """运行工作流（覆盖基类方法）
 
         Args:
             task_description: 任务描述
-            output_file: 结果保存文件（可选）
+            output_file: 结果保存文件（可选，如果设置了 run_dir 则自动保存到 trajectories/）
 
         Returns:
             运行结果
@@ -317,7 +346,6 @@ class MultiAgentPlayground(BasePlayground):
 
             # 保存结果
             if output_file:
-                import json
                 output_path = Path(output_file)
                 output_path.parent.mkdir(parents=True, exist_ok=True)
                 with open(output_path, 'w', encoding='utf-8') as f:
@@ -330,6 +358,69 @@ class MultiAgentPlayground(BasePlayground):
                         'error': result.get('error'),
                     }
                     json.dump(serializable_result, f, ensure_ascii=False, indent=2)
+            elif self.run_dir:
+                # 如果设置了 run_dir，则自动保存到 trajectories/
+                if hasattr(self, 'task_id') and self.task_id:
+                    # 批量任务模式或单任务模式（run.py 总是传递 task_id）：保存到 trajectories/{task_id}/trajectory.json
+                    trajectory_dir = self.run_dir / "trajectories" / self.task_id
+                    trajectory_dir.mkdir(parents=True, exist_ok=True)
+                    trajectory_file = trajectory_dir / "trajectory.json"
+                else:
+                    # 如果没有 task_id（直接调用 playground.run 的情况）：保存到 trajectories/task_0/trajectory.json
+                    trajectory_dir = self.run_dir / "trajectories" / "task_0"
+                    trajectory_dir.mkdir(parents=True, exist_ok=True)
+                    trajectory_file = trajectory_dir / "trajectory.json"
+                
+                # 构建轨迹数据（与基类格式兼容）
+                output_data = []
+                
+                # 添加 planning 轨迹（如果存在）
+                if 'planning_trajectory' in result and result['planning_trajectory']:
+                    planning_traj = result['planning_trajectory']
+                    output_data.append({
+                        "task_id": planning_traj.task_id,
+                        "status": planning_traj.status,
+                        "steps": len(planning_traj.steps),
+                        "trajectory": planning_traj.model_dump(),
+                    })
+                
+                # 添加 coding 轨迹（如果存在）
+                if 'coding_trajectory' in result and result['coding_trajectory']:
+                    coding_traj = result['coding_trajectory']
+                    output_data.append({
+                        "task_id": coding_traj.task_id,
+                        "status": coding_traj.status,
+                        "steps": len(coding_traj.steps),
+                        "trajectory": coding_traj.model_dump(),
+                    })
+                
+                # 如果没有轨迹，创建一个汇总记录
+                if not output_data:
+                    task_id = getattr(self, 'task_id', 'task_0')
+                    output_data.append({
+                        "task_id": task_id,
+                        "status": result.get('status', 'unknown'),
+                        "steps": 0,
+                        "trajectory": {
+                            "task_id": task_id,
+                            "dialogs": [],
+                            "steps": [],
+                            "start_time": None,
+                            "end_time": None,
+                            "status": result.get('status', 'unknown'),
+                            "result": result,
+                            "meta": {
+                                "agent_version": "1.0",
+                                "task_type": "multi_agent"
+                            }
+                        },
+                    })
+                
+                # 保存轨迹文件
+                with open(trajectory_file, 'w', encoding='utf-8') as f:
+                    json.dump(output_data, f, indent=2, default=str, ensure_ascii=False)
+                
+                self.logger.info(f"Trajectory saved to {trajectory_file}")
 
             return result
 
