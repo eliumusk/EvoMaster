@@ -95,7 +95,7 @@ session:
     # 示例：
     # symlinks:
     #   "/data/exp_data/demo1bench/aerial-cactus-identification/prepared/public/": "input"
-    symlinks: {"/data/exp_data/demo1bench/aerial-cactus-identification/prepared/public/":"input"}
+    symlinks: {}
   
   # Docker Session 配置
   docker:

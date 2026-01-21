@@ -67,19 +67,6 @@ agents:
     user_prompt_file: "prompts/coding_user_prompt.txt"
 
 # ============================================
-# Agent 配置（向后兼容，单Agent模式）
-# ============================================
-agent:
-  max_turns: 20
-  llm: "openai"
-
-  context:
-    max_tokens: 128000
-    truncation_strategy: "latest_half"
-    preserve_system_messages: true
-    preserve_recent_turns: 5
-
-# ============================================
 # MCP 配置
 # ============================================
 mcp:
@@ -108,7 +95,7 @@ session:
     # 示例：
     # symlinks:
     #   "/data/exp_data/demo1bench/aerial-cactus-identification/prepared/public/": "input"
-    symlinks: {"/data/exp_data/demo1bench/aerial-cactus-identification/prepared/public/":"input"}
+    symlinks: {}
   
   # Docker Session 配置
   docker:
