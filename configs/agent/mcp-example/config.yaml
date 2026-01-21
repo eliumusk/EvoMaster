@@ -22,12 +22,14 @@ session:
 
 # 系统提示词配置
 # 从文件加载 system prompt（方便维护和版本控制）
-system_prompt_file: "prompts/system_prompt.txt"
+# 路径相对于 config_dir (configs/agent/mcp-example/)
+system_prompt_file: "../../../playground/mcp-example/prompts/system_prompt.txt"
 
 # MCP 配置
 mcp:
-  # MCP 配置文件路径（相对于 config_dir 或绝对路径）
-  config_file: "mcp_config.json"
+  # MCP 配置文件路径（相对于 config_dir）
+  # 从 configs/agent/mcp-example/ 到 configs/mcp/mcp_config.json
+  config_file: "../../mcp/mcp_config.json"
 
   # 是否启用 MCP（可选，默认 true）
   enabled: true

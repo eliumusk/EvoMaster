@@ -28,10 +28,11 @@ class AgentBuilderPlayground(BasePlayground):
         """初始化 AgentBuilderPlayground
 
         Args:
-            config_dir: 配置目录路径，默认为 agent-builder/configs
+            config_dir: 配置目录路径，默认为 configs/agent/agent-builder/
         """
         if config_dir is None:
-            config_dir = Path(__file__).parent.parent / "configs"
+            # 配置目录在 configs/agent/agent-builder/
+            config_dir = Path(__file__).parent.parent.parent.parent / "configs" / "agent" / "agent-builder"
 
         super().__init__(config_dir=config_dir)
         self.logger = logging.getLogger(self.__class__.__name__)

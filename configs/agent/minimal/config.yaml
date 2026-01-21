@@ -148,7 +148,8 @@ env:
 # 系统提示词配置
 # ============================================
 # 从文件加载 system prompt（方便维护和版本控制）
-system_prompt_file: "prompts/system_prompt.txt"
+# 路径相对于 config_dir (configs/agent/minimal/)
+system_prompt_file: "../../../playground/minimal/prompts/system_prompt.txt"
 
 # ============================================
 # LLM 输出显示配置

@@ -38,8 +38,8 @@ def main():
         logger.info("Starting MCP Tools Example")
         logger.info("=" * 60)
 
-        # 指定配置目录
-        config_dir = Path(__file__).parent / "configs"
+        # 配置目录在 configs/agent/mcp-example/
+        config_dir = Path(__file__).parent.parent.parent / "configs" / "agent" / "mcp-example"
 
         # 创建 Playground
         playground = BasePlayground(config_dir=config_dir)
