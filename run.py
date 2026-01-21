@@ -417,8 +417,8 @@ def main():
         logger.info("✅ 所有任务完成")
         logger.info("=" * 60)
 
-        # 统计结果
-        success_count = sum(1 for r in results if r.get('status') == 'success')
+        # 统计结果（注意：trajectory.status 的值是 "completed"/"failed"/"cancelled"）
+        success_count = sum(1 for r in results if r.get('status') == 'completed')
         failed_count = len(results) - success_count
 
         if len(tasks) == 1:
@@ -433,7 +433,7 @@ def main():
             logger.info("")
             logger.info("任务状态:")
             for result in results:
-                status_icon = "✅" if result.get('status') == 'success' else "❌"
+                status_icon = "✅" if result.get('status') == 'completed' else "❌"
                 logger.info(f"  {status_icon} {result['task_id']}: {result['status']} ({result.get('steps', 0)} steps)")
 
         logger.info("")
