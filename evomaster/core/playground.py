@@ -32,18 +32,28 @@ class BasePlayground:
     - 覆盖 setup() 以添加额外初始化逻辑
     """
 
-    def __init__(self, config_dir: str | Path | None = None):
+    def __init__(self, config_dir: str | Path | None = None, config_path: str | Path | None = None):
         """初始化 Playground
 
         Args:
             config_dir: 配置目录（默认为 configs/）
+            config_path: 配置文件完整路径（如果提供，会覆盖 config_dir）
         """
-        if config_dir is None:
-            config_dir = Path(__file__).parent.parent.parent / "configs"
+        # 如果提供了 config_path，从中提取 config_dir 和 config_file
+        if config_path is not None:
+            config_path = Path(config_path)
+            self.config_dir = config_path.parent
+            config_file = config_path.name
+        else:
+            # 否则使用 config_dir 和默认的 config.yaml
+            if config_dir is None:
+                config_dir = Path(__file__).parent.parent.parent / "configs"
+            self.config_dir = Path(config_dir)
+            config_file = None  # 使用 ConfigManager 的默认值 config.yaml
 
-        self.config_dir = Path(config_dir)
-        self.config_manager = ConfigManager(config_dir=self.config_dir)
+        self.config_manager = ConfigManager(config_dir=self.config_dir, config_file=config_file)
         self.config = self.config_manager.load()
+        self.config_path = self.config_dir / self.config_manager.config_file  # 保存实际使用的配置文件路径
         self.logger = logging.getLogger(self.__class__.__name__)
 
         # Run 目录管理
@@ -74,9 +84,8 @@ class BasePlayground:
         (self.run_dir / "trajectories").mkdir(exist_ok=True)
 
         # 复制配置文件到 run_dir
-        config_file = self.config_dir / "config.yaml"
-        if config_file.exists():
-            shutil.copy2(config_file, self.run_dir / "config.yaml")
+        if self.config_path.exists():
+            shutil.copy2(self.config_path, self.run_dir / "config.yaml")
             self.logger.info(f"Copied config to: {self.run_dir / 'config.yaml'}")
 
         # 设置日志文件到 run_dir/logs/

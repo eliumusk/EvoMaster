@@ -178,8 +178,6 @@ def main():
         logger.error(f"配置文件不存在: {config_path}")
         sys.exit(1)
 
-    config_dir = config_path.parent
-
     # 2. 确定 run 目录
     if args.run_dir:
         run_dir = Path(args.run_dir)
@@ -202,7 +200,7 @@ def main():
     # 5. 创建 Playground 并运行
     try:
         # 使用注册表加载 Playground（支持自定义实现）
-        playground = get_playground_class(args.agent, config_dir=config_dir)
+        playground = get_playground_class(args.agent, config_path=config_path)
 
         # 设置 run_dir（会自动创建目录结构并复制配置）
         playground.set_run_dir(run_dir)

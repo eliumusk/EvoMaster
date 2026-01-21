@@ -53,7 +53,7 @@ def register_playground(agent_name: str):
     return decorator
 
 
-def get_playground_class(agent_name: str, config_dir: Optional[Path] = None):
+def get_playground_class(agent_name: str, config_dir: Optional[Path] = None, config_path: Optional[Path] = None):
     """获取注册的 Playground 类实例
 
     如果 agent 有注册的自定义 Playground 类，则使用自定义类；
@@ -61,7 +61,7 @@ def get_playground_class(agent_name: str, config_dir: Optional[Path] = None):
 
     Args:
         agent_name: Agent 名称
-        config_dir: 配置目录路径
+        config_path: 配置文件完整路径（推荐使用）
 
     Returns:
         Playground 实例
@@ -76,11 +76,11 @@ def get_playground_class(agent_name: str, config_dir: Optional[Path] = None):
     if playground_class:
         # 使用注册的自定义类
         logger.info(f"Using custom Playground: {agent_name} -> {playground_class.__name__}")
-        return playground_class(config_dir=config_dir)
+        return playground_class(config_dir=config_dir, config_path=config_path)
     else:
         # 回退到 BasePlayground
         logger.info(f"Using BasePlayground for agent '{agent_name}' (no custom implementation registered)")
-        return BasePlayground(config_dir=config_dir)
+        return BasePlayground(config_dir=config_dir, config_path=config_path)
 
 
 def list_registered_playgrounds():
