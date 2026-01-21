@@ -540,8 +540,6 @@ class Agent(BaseAgent):
         llm: BaseLLM,
         session: BaseSession,
         tools: ToolRegistry,
-        system_prompt: str | None = None,
-        user_prompt: str | None = None,
         system_prompt_file: str | Path | None = None,
         user_prompt_file: str | Path | None = None,
         prompt_format_kwargs: dict[str, Any] | None = None,
@@ -556,8 +554,6 @@ class Agent(BaseAgent):
             llm: LLM 实例
             session: 环境会话
             tools: 工具注册中心
-            system_prompt: 自定义系统提示词（字符串）
-            user_prompt: 自定义用户提示词（字符串）
             system_prompt_file: 系统提示词文件路径（相对于config_dir或绝对路径）
             user_prompt_file: 用户提示词文件路径（相对于config_dir或绝对路径）
             prompt_format_kwargs: 用于格式化提示词的参数字典（{}占位符）
@@ -573,10 +569,8 @@ class Agent(BaseAgent):
         self._user_prompt: str | None = None
         self._prompt_format_kwargs = prompt_format_kwargs or {}
         
-        # 加载系统提示词（优先级：system_prompt > system_prompt_file > 默认）
-        if system_prompt:
-            self._system_prompt = system_prompt
-        elif system_prompt_file:
+        # 加载系统提示词（优先级：system_prompt_file > 默认）
+        if system_prompt_file:
             self._system_prompt = self.load_prompt_from_file(
                 system_prompt_file,
                 format_kwargs=self._prompt_format_kwargs
@@ -585,9 +579,7 @@ class Agent(BaseAgent):
             self._system_prompt = self._default_system_prompt()
         
         # 加载用户提示词（可选）
-        if user_prompt:
-            self._user_prompt = user_prompt
-        elif user_prompt_file:
+        if user_prompt_file:
             self._user_prompt = self.load_prompt_from_file(
                 user_prompt_file,
                 format_kwargs=self._prompt_format_kwargs

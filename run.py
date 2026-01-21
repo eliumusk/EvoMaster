@@ -71,7 +71,7 @@ def parse_args():
     task_group = parser.add_mutually_exclusive_group(required=True)
     task_group.add_argument(
         "--task",
-        help="单个任务描述"
+        help="单个任务描述，或任务文件路径（.txt 或 .md）"
     )
     task_group.add_argument(
         "--task-file",
@@ -106,8 +106,26 @@ def setup_logging():
 
 
 def get_task_description(args):
-    """获取任务描述"""
+    """获取任务描述
+    
+    如果 args.task 是文件路径（.txt 或 .md），则读取文件内容；
+    否则直接返回 args.task 作为任务描述。
+    """
     if args.task:
+        task_path = Path(args.task)
+        # 检查是否是文件路径（.txt 或 .md）
+        if task_path.suffix.lower() in ['.txt', '.md'] and task_path.exists() and task_path.is_file():
+            try:
+                with open(task_path, 'r', encoding='utf-8') as f:
+                    content = f.read().strip()
+                if not content:
+                    print(f"❌ 错误：文件 {task_path} 为空")
+                    sys.exit(1)
+                return content
+            except Exception as e:
+                print(f"❌ 错误：读取文件 {task_path} 失败: {e}")
+                sys.exit(1)
+        # 不是文件路径或文件不存在，直接作为任务描述返回
         return args.task
 
     if args.interactive:
