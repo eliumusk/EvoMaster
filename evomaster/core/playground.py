@@ -2,7 +2,8 @@
 
 定义工作流的通用执行逻辑。
 """
-
+import threading
+import asyncio
 import logging
 import sys
 import shutil
@@ -55,6 +56,9 @@ class BasePlayground:
         self.config = self.config_manager.load()
         self.config_path = self.config_dir / self.config_manager.config_file  # 保存实际使用的配置文件路径
         self.logger = logging.getLogger(self.__class__.__name__)
+        self._mcp_loop = None
+        self._mcp_thread = None
+
 
         # Run 目录管理
         self.run_dir = None
@@ -64,7 +68,17 @@ class BasePlayground:
         self.session = None
         self.agent = None
         self.tools = None
+    
+    def _start_loop_in_thread(self) -> threading.Thread:
 
+        def _runner():
+            asyncio.set_event_loop(self._mcp_loop)
+            self._mcp_loop.run_forever()
+
+        t = threading.Thread(target=_runner, daemon=True)
+        t.start()
+        return t
+    
     def set_run_dir(self, run_dir: str | Path, task_id: str | None = None) -> None:
         """设置 run 目录并创建目录结构
 
@@ -493,7 +507,30 @@ class BasePlayground:
         except Exception as e:
             self.logger.error(f"Failed to load MCP config: {e}")
             return None
+        
+        # --- PATCH: replace placeholder paths in MCP config (global) ---
+        PLACEHOLDER = "__EVOMASTER_WORKSPACES__"
 
+        def _deep_replace(obj, old: str, new: str):
+            """Recursively replace `old` -> `new` in any string inside dict/list structures."""
+            if isinstance(obj, str):
+                return obj.replace(old, new)
+            if isinstance(obj, list):
+                return [_deep_replace(x, old, new) for x in obj]
+            if isinstance(obj, dict):
+                return {k: _deep_replace(v, old, new) for k, v in obj.items()}
+            return obj
+
+        try:
+            if self.run_dir is not None:
+                ws_root = str((Path(self.run_dir) / "workspaces").resolve())
+                mcp_servers_config = _deep_replace(mcp_servers_config, PLACEHOLDER, ws_root)
+                self.logger.info(f"[MCP] Replaced {PLACEHOLDER} -> {ws_root}")
+            else:
+                self.logger.debug(f"[MCP] run_dir is None, skip placeholder replace: {PLACEHOLDER}")
+        except Exception as e:
+            self.logger.warning(f"[MCP] Failed to replace placeholder paths: {e}")
+        
         # 6. 解析服务器配置
         servers = self._parse_mcp_servers(mcp_servers_config)
         if not servers:
@@ -512,7 +549,16 @@ class BasePlayground:
                 except Exception as e:
                     self.logger.error(f"Failed to add MCP server {server_config.get('name')}: {e}")
 
-        asyncio.run(init_mcp_servers())
+        # 创建并保存一个“长期存在”的 loop，专门给 MCP 用
+        if self._mcp_loop is None or self._mcp_loop.is_closed():
+            self._mcp_loop = asyncio.new_event_loop()
+            self._mcp_thread = self._start_loop_in_thread()
+
+        manager.loop = self._mcp_loop
+
+        # ✅ 往 mcp_loop 提交协程
+        future = asyncio.run_coroutine_threadsafe(init_mcp_servers(), self._mcp_loop)
+        future.result()  # 阻塞等待初始化完成（同步代码里只能这么等）
 
         # 9. 注册 MCP 工具到主工具注册表
         manager.register_tools(self.tools)
@@ -621,14 +667,43 @@ class BasePlayground:
         对于 DockerSession，如果 auto_remove=False，则保留容器不关闭 session，
         以便在后续运行中复用同一个容器。
         """
-        # 清理 MCP 连接
         if self.mcp_manager:
             try:
-                import asyncio
-                asyncio.run(self.mcp_manager.cleanup())
-                self.logger.debug("MCP connections cleaned up")
+                loop = self._mcp_loop
+                t = self._mcp_thread
+
+                if loop is not None and not loop.is_closed():
+                    # 1) 先在 MCP loop 里执行异步 cleanup
+                    fut = asyncio.run_coroutine_threadsafe(self.mcp_manager.cleanup(), loop)
+                    fut.result()
+
+                    # 2) 停 loop
+                    if loop.is_running():
+                        loop.call_soon_threadsafe(loop.stop)
+
+                    # 3) 等线程退出 run_forever
+                    if t is not None and t.is_alive():
+                        t.join(timeout=5)
+
+                    # 4) 确认 loop 不跑了再 close
+                    if not loop.is_closed():
+                        loop.close()
+
+                self._mcp_loop = None
+                self._mcp_thread = None
+
             except Exception as e:
                 self.logger.warning(f"Error cleaning up MCP: {e}")
+
+
+        # # 清理 MCP 连接
+        # if self.mcp_manager:
+        #     try:
+        #         import asyncio
+        #         asyncio.run(self.mcp_manager.cleanup())
+        #         self.logger.debug("MCP connections cleaned up")
+        #     except Exception as e:
+        #         self.logger.warning(f"Error cleaning up MCP: {e}")
 
         if self.session:
             # 检查是否是 DockerSession 且配置了保留容器
