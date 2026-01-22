@@ -5,7 +5,7 @@
       "args": [
         "-y",
         "@modelcontextprotocol/server-filesystem",
-        "./playground/mcp/workspace"
+        "__EVOMASTER_WORKSPACES__"
       ],
       "env": {
         "DEBUG": "false"
@@ -24,11 +24,6 @@
       "env": {
         "DEBUG": "false"
       }
-    },
-    "bazi": {
-      "command": "npx",
-      "args": ["-y", "bazi-mcp"],
-      "env": { "DEBUG": "false" }
     },
     "stock-analysis": {
       "command": "npx",

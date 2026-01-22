@@ -507,7 +507,30 @@ class BasePlayground:
         except Exception as e:
             self.logger.error(f"Failed to load MCP config: {e}")
             return None
+        
+        # --- PATCH: replace placeholder paths in MCP config (global) ---
+        PLACEHOLDER = "__EVOMASTER_WORKSPACES__"
 
+        def _deep_replace(obj, old: str, new: str):
+            """Recursively replace `old` -> `new` in any string inside dict/list structures."""
+            if isinstance(obj, str):
+                return obj.replace(old, new)
+            if isinstance(obj, list):
+                return [_deep_replace(x, old, new) for x in obj]
+            if isinstance(obj, dict):
+                return {k: _deep_replace(v, old, new) for k, v in obj.items()}
+            return obj
+
+        try:
+            if self.run_dir is not None:
+                ws_root = str((Path(self.run_dir) / "workspaces").resolve())
+                mcp_servers_config = _deep_replace(mcp_servers_config, PLACEHOLDER, ws_root)
+                self.logger.info(f"[MCP] Replaced {PLACEHOLDER} -> {ws_root}")
+            else:
+                self.logger.debug(f"[MCP] run_dir is None, skip placeholder replace: {PLACEHOLDER}")
+        except Exception as e:
+            self.logger.warning(f"[MCP] Failed to replace placeholder paths: {e}")
+        
         # 6. 解析服务器配置
         servers = self._parse_mcp_servers(mcp_servers_config)
         if not servers:
