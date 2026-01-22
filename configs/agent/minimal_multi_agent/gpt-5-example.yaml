@@ -1,4 +1,4 @@
-# MCP Playground 配置文件
+# Minimal Playground 配置文件
 # 这是一个最小化的 EvoMaster 示例，展示如何用 ~100 行代码实现自主科学发现
 
 # ============================================
@@ -7,7 +7,7 @@
 llm:
   openai:
     provider: "openai"
-    model: "gpt-5"
+    model: "gpt-5.2"
     api_key: "sk-5LbA2T3ixhf09JpXzzvpQchzCDK6Di9Eh5txc6sGOfas9Spj"
     base_url: "http://123.129.219.111:3000/v1"
     temperature: 0.7
@@ -30,17 +30,41 @@ llm:
   default: "openai"
 
 # ============================================
-# Agent 配置
+# 多智能体配置
 # ============================================
-agent:
-  max_turns: 20
-  llm: "openai"
-
-  context:
-    max_tokens: 128000
-    truncation_strategy: "latest_half"
-    preserve_system_messages: true
-    preserve_recent_turns: 5
+# 多智能体系统中，每个Agent都有独立的配置
+agents:
+  # Planning Agent - 负责规划任务
+  planning:
+    llm: "openai"
+    max_turns: 10
+    enable_tools: false  # Planning Agent不需要工具调用
+    
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    
+    # 提示词配置
+    system_prompt_file: "prompts/planning_system_prompt.txt"
+    user_prompt_file: "prompts/planning_user_prompt.txt"
+  
+  # Coding Agent - 负责执行代码任务
+  coding:
+    llm: "openai"
+    max_turns: 50
+    enable_tools: true  # Coding Agent需要工具调用
+    
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    
+    # 提示词配置
+    system_prompt_file: "prompts/coding_system_prompt.txt"
+    user_prompt_file: "prompts/coding_user_prompt.txt"
 
 # ============================================
 # MCP 配置
@@ -50,7 +74,7 @@ mcp:
   config_file: "mcp_config.json"
 
   # 是否启用 MCP（可选，默认 true）
-  enabled: true
+  enabled: False
 
 # ============================================
 # Session 配置
@@ -61,7 +85,7 @@ session:
   
   # 本地 Session 配置
   local:
-    working_dir: "./playground/mcp/workspace"
+    working_dir: "./playground/minimal_multi_agent/workspace"
     timeout: 60
     
     # 软链接配置（可选）
@@ -71,7 +95,7 @@ session:
     # 示例：
     # symlinks:
     #   "/data/exp_data/demo1bench/aerial-cactus-identification/prepared/public/": "input"
-    symlinks: {"/data/exp_data/demo1bench/aerial-cactus-identification/prepared/public/":"input"}
+    symlinks: {}
   
   # Docker Session 配置
   docker:
@@ -104,7 +128,7 @@ session:
     # 示例：
     # volumes:
     #   "./workspace": "/workspace"
-    volumes: {"./playground/mcp/workspace":"/workspace"}
+    volumes: {"./playground/minimal_multi_agent/workspace":"/workspace"}
     
     # 环境变量
     # 示例：
@@ -145,20 +169,10 @@ env:
     max_retries: 1
 
 # ============================================
-# 系统提示词（核心业务逻辑）
+# 系统提示词配置
 # ============================================
-system_prompt: |
-  你是一个自主科学发现智能体，能够使用各种工具完成任务。
-
-  你可以使用以下类型的工具：
-  - execute_bash: 执行 bash 命令
-  - str_replace_editor: 查看和编辑文件
-  - think: 思考和分析
-  - finish: 完成任务
-  - MCP 工具: 通过 MCP 协议连接的外部工具
-
-  请根据任务需求选择合适的工具，逐步完成任务。
-
+# 从文件加载 system prompt（方便维护和版本控制）
+system_prompt_file: "prompts/system_prompt.txt"
 
 # ============================================
 # LLM 输出显示配置

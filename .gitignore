@@ -8,7 +8,6 @@ logs/
 results.json
 playground/minimal-docker/workspace
 playground/minimal/workspace
-playground/mcp/configs/mcp_config.json
-playground/mcp/workspace
-playground/mcp/mcp_results.json
 mcp_results.json
+runs/
+playground/minimal_multi_agent/workspace

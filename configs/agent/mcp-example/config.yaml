@@ -1,0 +1,35 @@
+# MCP Tools 示例配置
+
+# LLM 配置
+llm:
+  openai:
+    provider: "openai"
+    model: "gpt-4"
+    api_key: "${OPENAI_API_KEY}"
+    temperature: 0.7
+  default: "openai"
+
+# Agent 配置
+agent:
+  max_turns: 50
+  llm: "openai"
+
+# Session 配置
+session:
+  type: "local"
+  local:
+    working_dir: "/tmp/mcp_example_workspace"
+
+# 系统提示词配置
+# 从文件加载 system prompt（方便维护和版本控制）
+# 路径相对于 config_dir (configs/agent/mcp-example/)
+system_prompt_file: "../../../playground/mcp-example/prompts/system_prompt.txt"
+
+# MCP 配置
+mcp:
+  # MCP 配置文件路径（相对于 config_dir）
+  # 从 configs/agent/mcp-example/ 到 configs/mcp/mcp_config.json
+  config_file: "../../mcp/mcp_config.json"
+
+  # 是否启用 MCP（可选，默认 true）
+  enabled: true

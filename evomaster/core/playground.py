@@ -6,7 +6,10 @@ import threading
 import asyncio
 import logging
 import sys
+import shutil
 from pathlib import Path
+from datetime import datetime
+
 from evomaster.config import ConfigManager
 from evomaster.utils import LLMConfig, create_llm
 from evomaster.agent import create_default_registry
@@ -30,25 +33,36 @@ class BasePlayground:
     - 覆盖 setup() 以添加额外初始化逻辑
     """
 
-    def __init__(self, config_dir: str | Path | None = None):
+    def __init__(self, config_dir: str | Path | None = None, config_path: str | Path | None = None):
         """初始化 Playground
 
         Args:
             config_dir: 配置目录（默认为 configs/）
+            config_path: 配置文件完整路径（如果提供，会覆盖 config_dir）
         """
-        if config_dir is None:
-            config_dir = Path(__file__).parent.parent.parent / "configs"
+        # 如果提供了 config_path，从中提取 config_dir 和 config_file
+        if config_path is not None:
+            config_path = Path(config_path)
+            self.config_dir = config_path.parent
+            config_file = config_path.name
+        else:
+            # 否则使用 config_dir 和默认的 config.yaml
+            if config_dir is None:
+                config_dir = Path(__file__).parent.parent.parent / "configs"
+            self.config_dir = Path(config_dir)
+            config_file = None  # 使用 ConfigManager 的默认值 config.yaml
 
-        self.config_dir = Path(config_dir)
-        self.config_manager = ConfigManager(config_dir=self.config_dir)
+        self.config_manager = ConfigManager(config_dir=self.config_dir, config_file=config_file)
         self.config = self.config_manager.load()
+        self.config_path = self.config_dir / self.config_manager.config_file  # 保存实际使用的配置文件路径
         self.logger = logging.getLogger(self.__class__.__name__)
         self._mcp_loop = None
         self._mcp_thread = None
 
 
-        # 设置日志文件路径（如果配置了）
-        self._setup_logging()
+        # Run 目录管理
+        self.run_dir = None
+        self.log_file_handler = None
 
         # 组件存储
         self.session = None
@@ -65,60 +79,172 @@ class BasePlayground:
         t.start()
         return t
     
+    def set_run_dir(self, run_dir: str | Path, task_id: str | None = None) -> None:
+        """设置 run 目录并创建目录结构
+
+        创建以下目录结构：
+        - run_dir/config.yaml (配置文件副本)
+        - run_dir/logs/ (日志文件)
+        - run_dir/trajectories/ (对话轨迹)
+        - run_dir/workspace/ 或 run_dir/workspaces/{task_id}/ (工作空间)
+
+        Args:
+            run_dir: Run 目录路径
+            task_id: 任务 ID（可选）。如果提供，workspace 会创建在 workspaces/{task_id} 下，
+                    用于批量任务场景
+        """
+        self.run_dir = Path(run_dir)
+        self.task_id = task_id
+        self.run_dir.mkdir(parents=True, exist_ok=True)
+
+        # 创建子目录
+        (self.run_dir / "logs").mkdir(exist_ok=True)
+        (self.run_dir / "trajectories").mkdir(exist_ok=True)
+
+        # 复制配置文件到 run_dir（只在第一个 task 时复制，避免并发冲突）
+        config_copy = self.run_dir / "config.yaml"
+        if self.config_path.exists() and not config_copy.exists():
+            shutil.copy2(self.config_path, config_copy)
+            self.logger.info(f"Copied config to: {config_copy}")
+
+        # 创建 workspace 目录
+        if task_id:
+            # 批量任务模式：workspaces/{task_id}/
+            (self.run_dir / "workspaces").mkdir(exist_ok=True)
+            workspace_path = self.run_dir / "workspaces" / task_id
+            workspace_path.mkdir(exist_ok=True)
+        else:
+            # 单任务模式：workspace/
+            workspace_path = self.run_dir / "workspace"
+            workspace_path.mkdir(exist_ok=True)
+
+        # 动态更新配置中的 workspace_path
+        self._update_workspace_path(workspace_path)
+
+        # 设置日志文件到 run_dir/logs/
+        self._setup_logging()
+
+        self.logger.info(f"Run directory: {self.run_dir}")
+        if task_id:
+            self.logger.info(f"Task ID: {task_id}")
+            self.logger.info(f"Workspace: {workspace_path}")
+
+    def _update_workspace_path(self, workspace_path: Path) -> None:
+        """动态更新配置中的 workspace_path
+
+        在 Session 创建之前调用，确保 Session 使用 run_dir 下的 workspace。
+
+        Args:
+            workspace_path: 新的 workspace 路径（通常是 run_dir/workspace 或 run_dir/workspaces/{task_id}）
+        """
+        workspace_path_str = str(workspace_path.absolute())
+
+        # 更新 session 配置中的 workspace_path 和 working_dir
+        if hasattr(self.config, 'session'):
+            session_config = self.config.session
+
+            # 对于 dict 类型的配置
+            if isinstance(session_config, dict):
+                session_type = session_config.get('type', 'local')
+
+                # 更新 Local Session
+                if session_type == 'local' and 'local' in session_config:
+                    session_config['local']['workspace_path'] = workspace_path_str
+                    session_config['local']['working_dir'] = workspace_path_str
+                    self.logger.debug(f"Updated local workspace path to: {workspace_path_str}")
+
+                # 更新 Docker Session
+                elif session_type == 'docker' and 'docker' in session_config:
+                    docker_config = session_config['docker']
+                    container_workspace = docker_config.get('working_dir', '/workspace')
+
+                    # 更新 volumes 挂载
+                    if 'volumes' not in docker_config:
+                        docker_config['volumes'] = {}
+                    docker_config['volumes'][workspace_path_str] = container_workspace
+
+                    # 更新 workspace_path
+                    docker_config['workspace_path'] = container_workspace
+                    docker_config['working_dir'] = container_workspace
+
+                    self.logger.debug(f"Updated Docker volume: {workspace_path_str} -> {container_workspace}")
+
+            # 对于 Pydantic 模型（如果已加载）
+            elif hasattr(session_config, 'local') and hasattr(session_config.local, 'workspace_path'):
+                session_config.local.workspace_path = workspace_path_str
+                session_config.local.working_dir = workspace_path_str
+            elif hasattr(session_config, 'docker') and hasattr(session_config.docker, 'workspace_path'):
+                session_config.docker.workspace_path = workspace_path_str
+                session_config.docker.working_dir = workspace_path_str
+
+        self.logger.info(f"Updated workspace path to: {workspace_path_str}")
+
+
     def _setup_logging(self) -> None:
         """设置日志文件路径
-        
-        优化：使用覆盖模式（mode='w'）避免日志累积。
-        如果需要保留历史日志，可以在配置中使用带时间戳的文件名。
+
+        优先级：
+        1. 如果设置了 run_dir，则使用 run_dir/logs/{task_id}.log 或 run_dir/logs/evomaster.log
+        2. 否则使用配置文件中的 log_path
+        3. 如果都没有，则不记录到文件
         """
-        log_path = getattr(self.config.logging, 'log_path', None)
-        if log_path:
-            # 确保日志目录存在
-            log_file = Path(log_path)
-            log_file.parent.mkdir(parents=True, exist_ok=True)
-            
-            # 创建文件处理器（覆盖模式，避免日志累积）
-            file_handler = logging.FileHandler(log_file, mode='w', encoding='utf-8')
-            file_handler.setLevel(getattr(logging, self.config.logging.level))
-            file_handler.setFormatter(logging.Formatter(self.config.logging.format))
-            
-            # 添加到根logger（这样所有logger都会记录到文件）
+        # 移除旧的文件处理器（如果存在）
+        if self.log_file_handler:
             root_logger = logging.getLogger()
-            root_logger.addHandler(file_handler)
-            
-            self.log_path = log_path
-            self.logger.info(f"Logging to file: {log_path} (overwrite mode)")
+            root_logger.removeHandler(self.log_file_handler)
+            self.log_file_handler.close()
+            self.log_file_handler = None
+
+        # 确定日志文件路径
+        log_file = None
+        if self.run_dir:
+            # 优先使用 run_dir
+            if hasattr(self, 'task_id') and self.task_id:
+                # 批量任务模式：使用 task_id.log
+                log_file = self.run_dir / "logs" / f"{self.task_id}.log"
+            else:
+                # 单任务模式：使用 evomaster.log
+                log_file = self.run_dir / "logs" / "evomaster.log"
+        else:
+            # 使用配置文件中的路径
+            log_path = getattr(self.config.logging, 'log_path', None)
+            if log_path:
+                log_file = Path(log_path)
+
+        if log_file:
+            # 确保日志目录存在
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+
+            # 创建文件处理器（覆盖模式）
+            self.log_file_handler = logging.FileHandler(log_file, mode='w', encoding='utf-8')
+            self.log_file_handler.setLevel(getattr(logging, self.config.logging.level))
+            self.log_file_handler.setFormatter(logging.Formatter(self.config.logging.format))
+
+            # 添加到根logger
+            root_logger = logging.getLogger()
+            root_logger.addHandler(self.log_file_handler)
+
+            self.log_path = str(log_file)
+            self.logger.info(f"Logging to file: {log_file}")
         else:
             self.log_path = None
 
-    def setup(self) -> None:
-        """初始化所有组件
+    def _setup_llm_config(self) -> dict:
+        """准备 LLM 配置
 
-        具体实现包括：
-        1. 创建 LLM
-        2. 创建 Session（如果尚未创建）
-        3. 创建工具
-        4. 创建 Agent
-
-        子类可以覆盖此方法添加额外逻辑。
+        Returns:
+            LLM 配置字典
         """
-        self.logger.info("Setting up playground...")
-
-        # 1. 创建 LLM
         llm_config_dict = self.config_manager.get_llm_config()
-        
-        # 获取 LLM 输出配置
-        llm_output_config = self.config.llm_output if hasattr(self.config, 'llm_output') else {}
-        if isinstance(llm_output_config, dict):
-            output_config = llm_output_config
-        else:
-            output_config = {}
-        
-        llm = create_llm(LLMConfig(**llm_config_dict), output_config=output_config)
+        return llm_config_dict
 
-        # 2. 创建 Session（根据配置选择类型，如果尚未创建）
+    def _setup_session(self) -> None:
+        """创建并打开 Session（如果尚未创建）
+
+        根据配置选择 local 或 docker session。
+        """
         if self.session is None:
-            session_type = self.config.session.get("type", "local")  # 默认使用 local
+            session_type = self.config.session.get("type", "local")
             if session_type == "docker":
                 session_config_dict = self.config.session.get("docker", {}).copy()
                 # 同步 working_dir 和 workspace_path
@@ -149,39 +275,188 @@ class BasePlayground:
         else:
             self.logger.debug("Session already open, reusing existing session")
 
-        # 3. 创建工具注册表
+    def _setup_tools(self) -> None:
+        """创建工具注册表并初始化 MCP 工具（如果配置了）"""
+        # 创建工具注册表
         self.tools = create_default_registry()
 
-        # 3.5. 初始化 MCP 工具（如果配置了）
+        # 初始化 MCP 工具（如果配置了）
         self.mcp_manager = None
         if hasattr(self.config, 'mcp') or hasattr(self.config, 'mcp_servers'):
             self.mcp_manager = self._setup_mcp_tools()
 
-        # 4. 创建 Agent
-        from evomaster.agent import Agent, AgentConfig
+    def _get_output_config(self) -> dict:
+        """获取 LLM 输出配置
 
-        agent_config_dict = self.config.agent.copy()
-        system_prompt = agent_config_dict.pop("system_prompt", self.config.system_prompt)
-
-        agent_cfg = AgentConfig(**agent_config_dict)
-
-        # 获取输出配置
+        Returns:
+            输出配置字典
+        """
         llm_output_config = self.config.llm_output if hasattr(self.config, 'llm_output') else {}
         if isinstance(llm_output_config, dict):
-            output_config = llm_output_config
+            return llm_output_config
         else:
-            output_config = {}
+            return {}
 
-        self.agent = Agent(
+    def _create_agent(
+        self,
+        name: str,
+        agent_config: dict,
+        enable_tools: bool = True,
+        llm_config_dict: dict | None = None,
+    ):
+        """创建 Agent 实例
+
+        每个 Agent 使用独立的 LLM 实例，确保日志记录独立。
+
+        Args:
+            name: Agent 名称
+            agent_config: Agent 配置字典
+            enable_tools: 是否启用工具调用
+            llm_config_dict: LLM 配置字典（如果为 None，则从配置管理器获取）
+
+        Returns:
+            Agent 实例
+        """
+        from evomaster.agent import Agent, AgentConfig
+        from evomaster.agent.context import ContextConfig
+        from evomaster.utils import LLMConfig, create_llm
+
+        # 提取 Agent 配置
+        max_turns = agent_config.get('max_turns', 20)
+        context_config_dict = agent_config.get('context', {})
+        context_config = ContextConfig(**context_config_dict)
+        agent_cfg = AgentConfig(max_turns=max_turns, context_config=context_config)
+
+        # 获取输出配置
+        output_config = self._get_output_config()
+
+        # 为每个 Agent 创建独立的 LLM 实例
+        if llm_config_dict is None:
+            llm_config_dict = self._setup_llm_config()
+        llm = create_llm(LLMConfig(**llm_config_dict), output_config=output_config)
+        self.logger.debug(f"Created independent LLM instance for {name} agent")
+
+        # 获取提示词文件路径
+        system_prompt_file = agent_config.get('system_prompt_file')
+        user_prompt_file = agent_config.get('user_prompt_file')
+
+
+        playground_base = Path(str(self.config_dir).replace("configs/agent", "playground"))
+        # 解析 system_prompt_file
+        if system_prompt_file:
+            prompt_path = Path(system_prompt_file)
+            if not prompt_path.is_absolute():
+                # 修改：相对于 playground_base 解析
+                system_prompt_file = str((playground_base / prompt_path).resolve())
+        
+        # 解析 user_prompt_file
+        if user_prompt_file:
+            prompt_path = Path(user_prompt_file)
+            if not prompt_path.is_absolute():
+                # 修改：相对于 playground_base 解析
+                user_prompt_file = str((playground_base / prompt_path).resolve())
+
+        # 获取提示词格式化参数（如果有）
+        prompt_format_kwargs = agent_config.get('prompt_format_kwargs', {})
+
+        # 创建 Agent
+        agent = Agent(
             llm=llm,
             session=self.session,
-            tools=self.tools,
-            system_prompt=system_prompt,
+            tools=self.tools if enable_tools else None,
+            system_prompt_file=system_prompt_file,
+            user_prompt_file=user_prompt_file,
+            prompt_format_kwargs=prompt_format_kwargs,
             config=agent_cfg,
             output_config=output_config,
+            config_dir=self.config_dir,
+            enable_tools=enable_tools,
         )
 
-        self.logger.info("Playground setup complete")
+        return agent
+
+    def setup(self) -> None:
+        """初始化所有组件
+
+        支持单 agent 和多 agent 两种模式：
+        - 如果配置中有 `agents:` 字段，则创建多个 agent（多 agent 模式）
+        - 否则，如果配置中有 `agent:` 字段，则创建单个 agent（单 agent 模式，向后兼容）
+
+        具体实现包括：
+        1. 准备 LLM 配置
+        2. 创建 Session（如果尚未创建）
+        3. 创建工具注册表并初始化 MCP 工具
+        4. 创建 Agent(s)
+
+        子类可以覆盖此方法添加额外逻辑。
+        """
+        self.logger.info("Setting up playground...")
+
+        # 1. 准备 LLM 配置
+        llm_config_dict = self._setup_llm_config()
+        self._llm_config_dict = llm_config_dict  # 保存供子类使用
+
+        # 2. 创建 Session（如果尚未创建）
+        self._setup_session()
+
+        # 3. 创建工具注册表并初始化 MCP 工具
+        self._setup_tools()
+
+        # 4. 创建 Agent(s)
+        agents_config = getattr(self.config, 'agents', None)
+        if agents_config:
+            # 多 agent 模式
+            if not isinstance(agents_config, dict) or not agents_config:
+                raise ValueError(
+                    "Invalid 'agents' configuration. "
+                    "Expected a non-empty dictionary with agent names as keys."
+                )
+            
+            # 创建多个 agent
+            for agent_name, agent_config in agents_config.items():
+                enable_tools = agent_config.get('enable_tools', True)
+                self.agent = self._create_agent(
+                    name=agent_name,
+                    agent_config=agent_config,
+                    enable_tools=enable_tools,
+                    llm_config_dict=llm_config_dict,
+                )
+                self.logger.info(f"{agent_name.capitalize()} Agent created")
+            
+            self.logger.info("Multi-agent playground setup complete")
+        else:
+            # 单 agent 模式（向后兼容）
+            agent_config_dict = getattr(self.config, 'agent', None)
+            if not agent_config_dict:
+                raise ValueError(
+                    "No agent configuration found. "
+                    "Please add either 'agent' or 'agents' section to config.yaml"
+                )
+            
+            # 获取提示词文件路径（如果配置了）并添加到 agent_config_dict
+            system_prompt_file = getattr(self.config, 'system_prompt_file', None)
+            user_prompt_file = getattr(self.config, 'user_prompt_file', None)
+            
+            # 将提示词文件路径添加到 agent_config_dict（如果存在）
+            if system_prompt_file:
+                agent_config_dict = agent_config_dict.copy()
+                agent_config_dict['system_prompt_file'] = system_prompt_file
+            
+            if user_prompt_file:
+                if not isinstance(agent_config_dict, dict):
+                    agent_config_dict = agent_config_dict.copy() if hasattr(agent_config_dict, 'copy') else dict(agent_config_dict)
+                agent_config_dict['user_prompt_file'] = user_prompt_file
+            
+            # 创建单个 agent
+            enable_tools = agent_config_dict.get('enable_tools', True)
+            self.agent = self._create_agent(
+                name="default",
+                agent_config=agent_config_dict,
+                enable_tools=enable_tools,
+                llm_config_dict=llm_config_dict,
+            )
+            
+            self.logger.info("Single-agent playground setup complete")
 
     def _setup_mcp_tools(self):
         """初始化 MCP 工具
@@ -317,14 +592,18 @@ class BasePlayground:
 
         子类可以覆盖此方法使用自定义 Exp 类。
         """
-        return BaseExp(self.agent, self.config)
+        exp = BaseExp(self.agent, self.config)
+        # 传递 run_dir 给 Exp
+        if self.run_dir:
+            exp.set_run_dir(self.run_dir)
+        return exp
 
     def run(self, task_description: str, output_file: str | None = None) -> dict:
         """运行工作流
 
         Args:
             task_description: 任务描述
-            output_file: 结果保存文件（可选）
+            output_file: 结果保存文件（可选，如果设置了 run_dir 则自动保存到 trajectories/）
 
         Returns:
             运行结果
@@ -340,7 +619,19 @@ class BasePlayground:
 
             # 保存结果
             if output_file:
+                # 如果指定了 output_file，则使用指定路径
                 exp.save_results(output_file)
+            elif self.run_dir:
+                # 如果设置了 run_dir，则自动保存到 trajectories/
+                if hasattr(self, 'task_id') and self.task_id:
+                    # 批量任务模式：保存到 trajectories/{task_id}/trajectory.json
+                    trajectory_dir = self.run_dir / "trajectories" / self.task_id
+                    trajectory_dir.mkdir(parents=True, exist_ok=True)
+                    trajectory_file = trajectory_dir / "trajectory.json"
+                else:
+                    # 单任务模式：保存到 trajectories/trajectory.json
+                    trajectory_file = self.run_dir / "trajectories" / "trajectory.json"
+                exp.save_results(str(trajectory_file))
 
             return result
 

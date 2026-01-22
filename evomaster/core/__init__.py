@@ -26,8 +26,18 @@
 
 from .exp import BaseExp
 from .playground import BasePlayground
+from .registry import (
+    register_playground,
+    get_playground_class,
+    list_registered_playgrounds,
+    get_registry_info,
+)
 
 __all__ = [
     "BaseExp",
     "BasePlayground",
+    "register_playground",
+    "get_playground_class",
+    "list_registered_playgrounds",
+    "get_registry_info",
 ]
