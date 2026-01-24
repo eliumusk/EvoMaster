@@ -11,3 +11,4 @@ playground/minimal/workspace
 
 runs/
 playground/minimal_multi_agent/workspace
+test_tool.py
