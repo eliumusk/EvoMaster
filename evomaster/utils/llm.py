@@ -35,7 +35,7 @@ def truncate_content(content: str, max_length: int = 5000, head_length: int = 25
 
 class LLMConfig(BaseModel):
     """LLM 配置"""
-    provider: Literal["openai", "anthropic"] = Field(description="LLM 提供商")
+    provider: Literal["openai", "anthropic","deepseek"] = Field(description="LLM 提供商")
     model: str = Field(description="模型名称")
     api_key: str = Field(description="API Key，必须在配置中提供")
     base_url: str | None = Field(default=None, description="API Base URL")
@@ -290,7 +290,7 @@ class OpenAILLM(BaseLLM):
             "model": self.config.model,
             "messages": messages,
             "temperature": kwargs.get("temperature", self.config.temperature),
-            "timeout": kwargs.get("timeout", self.config.timeout),
+            "timeout": kwargs.get("timeout", self.config.timeout)
         }
 
         if self.config.max_tokens:
@@ -298,6 +298,106 @@ class OpenAILLM(BaseLLM):
 
         if tools:
             request_params["tools"] = tools
+            request_params["tool_choice"] = kwargs.get("tool_choice", "auto")
+
+        # 调用 API
+        response = self.client.chat.completions.create(**request_params)
+
+        # 解析响应
+        choice = response.choices[0]
+        message = choice.message
+
+        # 提取工具调用
+        tool_calls = None
+        if message.tool_calls:
+            tool_calls = [
+                ToolCall(
+                    id=tc.id,
+                    type="function",
+                    function=FunctionCall(
+                        name=tc.function.name,
+                        arguments=tc.function.arguments,
+                    )
+                )
+                for tc in message.tool_calls
+            ]
+
+        return LLMResponse(
+            content=message.content,
+            tool_calls=tool_calls,
+            finish_reason=choice.finish_reason,
+            usage={
+                "prompt_tokens": response.usage.prompt_tokens,
+                "completion_tokens": response.usage.completion_tokens,
+                "total_tokens": response.usage.total_tokens,
+            },
+            meta={
+                "model": response.model,
+                "response_id": response.id,
+            }
+        )
+
+class DeepSeekLLM(BaseLLM):
+    """OpenAI LLM 实现
+
+    支持 OpenAI API 和兼容接口（如 vLLM, Ollama 等）。
+    """
+
+    def _setup(self) -> None:
+        """设置 OpenAI 客户端"""
+        try:
+            from openai import OpenAI
+        except ImportError:
+            raise ImportError(
+                "OpenAI package not installed. Install with: pip install openai"
+            )
+
+        # API key 必须在配置中提供
+        if not self.config.api_key:
+            raise ValueError("OpenAI API key must be provided in config")
+
+        # 创建客户端
+        client_kwargs = {"api_key": self.config.api_key}
+        if self.config.base_url:
+            client_kwargs["base_url"] = self.config.base_url
+
+        self.client = OpenAI(**client_kwargs)
+
+    def _call(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        **kwargs: Any,
+    ) -> LLMResponse:
+        """调用 OpenAI API"""
+        # 构建请求参数
+        request_params = {
+            "model": self.config.model,
+            "messages": messages,
+            "temperature": kwargs.get("temperature", self.config.temperature),
+            "timeout": kwargs.get("timeout", self.config.timeout),
+            "extra_body": {
+                "chat_template_kwargs": {"thinking": True},
+                "separate_reasoning": True
+            }
+        }
+
+        if self.config.max_tokens:
+            request_params["max_tokens"] = kwargs.get("max_tokens", self.config.max_tokens)
+
+        if tools:
+            # 清理 tools 中的 None 值（如 strict=None），某些 API 不接受 None
+            cleaned_tools = []
+            for tool in tools:
+                cleaned_tool = tool.copy()
+                if "function" in cleaned_tool and isinstance(cleaned_tool["function"], dict):
+                    cleaned_function = cleaned_tool["function"].copy()
+                    # 移除 strict=None 字段
+                    if cleaned_function.get("strict") is None:
+                        cleaned_function.pop("strict", None)
+                    cleaned_tool["function"] = cleaned_function
+                cleaned_tools.append(cleaned_tool)
+            request_params["tools"] = cleaned_tools
             request_params["tool_choice"] = kwargs.get("tool_choice", "auto")
 
         # 调用 API
@@ -456,5 +556,7 @@ def create_llm(config: LLMConfig, output_config: dict[str, Any] | None = None) -
         return OpenAILLM(config, output_config=output_config)
     elif config.provider == "anthropic":
         return AnthropicLLM(config, output_config=output_config)
+    elif config.provider == "deepseek":
+        return DeepSeekLLM(config, output_config=output_config)
     else:
         raise ValueError(f"Unsupported LLM provider: {config.provider}")
