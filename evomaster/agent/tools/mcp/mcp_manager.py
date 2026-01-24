@@ -59,91 +59,110 @@ class MCPToolManager:
         self._registered_registry: ToolRegistry | None = None
 
         self.logger = logging.getLogger(self.__class__.__name__)
+        self.loop: asyncio.AbstractEventLoop | None = None
 
-    async def add_server(
-        self,
-        name: str,
-        transport: str,
-        **connection_kwargs
-    ) -> None:
-        """添加 MCP 服务器
+        # server runner task：{name: asyncio.Task}
+        self._server_tasks: dict[str, asyncio.Task] = {}
 
-        Args:
-            name: 服务器名称（用于标识和工具命名前缀）
-            transport: 传输方式（stdio/sse/http）
-            **connection_kwargs: 连接参数
-                - stdio: command, args, env
-                - sse/http: url, headers
+        # stop signal：{name: asyncio.Event}
+        self._server_stop: dict[str, asyncio.Event] = {}
 
-        Raises:
-            ValueError: 服务器名称已存在
-            Exception: 连接失败或获取工具失败
-        """
-        if name in self.connections:
+        # ready signal：{name: asyncio.Event}
+        self._server_ready: dict[str, asyncio.Event] = {}
+
+    def _build_tools(self, server_name: str, connection: Any, tools_info: list[dict]) -> None:
+        from .mcp import MCPTool
+
+        server_tools: dict[str, MCPTool] = {}
+        for tool_info in tools_info:
+            original_name = tool_info["name"]
+            prefixed_name = f"{server_name}_{original_name}"
+
+            mcp_tool = MCPTool(
+                mcp_connection=connection,
+                tool_name=prefixed_name,
+                tool_description=tool_info.get("description", ""),
+                input_schema=tool_info.get("input_schema", {}),
+                remote_tool_name=original_name,
+            )
+            mcp_tool._mcp_server = server_name
+            mcp_tool._mcp_loop = self.loop  # 你原来注入 loop 的逻辑保留
+
+            server_tools[prefixed_name] = mcp_tool
+
+        self.tools_by_server[server_name] = server_tools
+
+    async def add_server(self, name: str, transport: str, **connection_kwargs) -> None:
+        if name in self._server_tasks:
             raise ValueError(f"MCP server '{name}' already exists")
+
+        if self.loop is None:
+            # 方案A必须要求 manager.loop 已经被设置到一个长期运行的 loop
+            raise RuntimeError("MCPToolManager.loop is None. Set a long-running event loop before add_server().")
 
         self.logger.info(f"Adding MCP server: {name} ({transport})")
 
-        try:
-            # 1. 创建连接
-            from .mcp_connection import create_connection
+        stop_evt = asyncio.Event()
+        ready_evt = asyncio.Event()
+        self._server_stop[name] = stop_evt
+        self._server_ready[name] = ready_evt
 
-            connection = create_connection(
-                transport=transport,
-                **connection_kwargs
+        async def runner():
+            from .mcp_connection import create_connection
+            try:
+                async with create_connection(transport=transport, **connection_kwargs) as conn:
+                    # ✅ enter 在 runner task 内完成
+                    self.connections[name] = conn
+
+                    tools_info = await conn.list_tools()
+                    self.logger.info(f"Found {len(tools_info)} tools from MCP server '{name}'")
+
+                    self._build_tools(name, conn, tools_info)
+
+                    # 如果已经注册到 ToolRegistry，立即注册新工具
+                    if self._registered_registry:
+                        for tool in self.tools_by_server[name].values():
+                            self._registered_registry.register(tool)
+
+                    ready_evt.set()
+
+                    # ✅ 挂起，直到 remove_server 发 stop
+                    await stop_evt.wait()
+
+            except Exception as e:
+                # 如果 runner 启动失败，保证 ready_evt 被 set，避免外面一直 await
+                self.logger.error(f"MCP server runner failed for '{name}': {e}")
+                ready_evt.set()
+                raise
+            finally:
+                # 退出 async with 后连接已经关了
+                # 这里不要在 finally 里删除 dict（交给 remove_server 统一清）
+                pass
+
+        # ✅ 必须保证 runner task 在 self.loop 里创建
+        if asyncio.get_running_loop() is not self.loop:
+            raise RuntimeError(
+                "add_server() must be called inside MCP loop. "
+                "Use run_coroutine_threadsafe(...) to submit it to manager.loop."
             )
 
-            # 2. 初始化连接
-            await connection.__aenter__()
-            self.connections[name] = connection
+        task = asyncio.create_task(runner())
 
-            # 3. 获取工具列表
-            tools_info = await connection.list_tools()
-            self.logger.info(f"Found {len(tools_info)} tools from MCP server '{name}'")
 
-            # 4. 创建 MCPTool 实例
-            from .mcp import MCPTool
+        self._server_tasks[name] = task
 
-            server_tools = {}
-            for tool_info in tools_info:
-                original_name = tool_info["name"]
-                # 添加服务器前缀避免命名冲突
-                prefixed_name = f"{name}_{original_name}"
+        # 等待 tools 加载完
+        await ready_evt.wait()
+        if task.done() and (exc := task.exception()) is not None:
+            # 清理掉登记
+            self._server_tasks.pop(name, None)
+            self._server_stop.pop(name, None)
+            self._server_ready.pop(name, None)
+            self.connections.pop(name, None)
+            self.tools_by_server.pop(name, None)
+            raise exc
+        self.logger.info(f"Successfully added MCP server '{name}'")
 
-                mcp_tool = MCPTool(
-                    mcp_connection=connection,
-                    tool_name=prefixed_name,
-                    tool_description=tool_info.get("description", ""),
-                    input_schema=tool_info.get("input_schema", {}),
-                )
-
-                # 设置元数据
-                mcp_tool._mcp_server = name
-
-                server_tools[prefixed_name] = mcp_tool
-                self.logger.debug(f"Created MCP tool: {prefixed_name}")
-
-            # 5. 保存工具
-            self.tools_by_server[name] = server_tools
-
-            # 6. 如果已经注册到 ToolRegistry，立即注册新工具
-            if self._registered_registry:
-                for tool in server_tools.values():
-                    self._registered_registry.register(tool)
-                    self.logger.debug(f"Auto-registered MCP tool: {tool.name}")
-
-            self.logger.info(f"Successfully added MCP server '{name}' with {len(server_tools)} tools")
-
-        except Exception as e:
-            self.logger.error(f"Failed to add MCP server '{name}': {e}")
-            # 清理部分创建的资源
-            if name in self.connections:
-                try:
-                    await self.connections[name].__aexit__(None, None, None)
-                except:
-                    pass
-                del self.connections[name]
-            raise
 
     def register_tools(self, tool_registry: ToolRegistry) -> None:
         """将所有 MCP 工具注册到 ToolRegistry
@@ -163,41 +182,37 @@ class MCPToolManager:
         self.logger.info(f"Registered {total_count} MCP tools to ToolRegistry")
 
     async def remove_server(self, server_name: str) -> None:
-        """移除 MCP 服务器及其所有工具
-
-        Args:
-            server_name: 服务器名称
-
-        Raises:
-            ValueError: 服务器不存在
-        """
-        if server_name not in self.connections:
+        if asyncio.get_running_loop() is not self.loop:
+            raise RuntimeError("remove_server() must be called inside MCP loop.")
+        if server_name not in self._server_tasks:
             raise ValueError(f"MCP server '{server_name}' not found")
 
         self.logger.info(f"Removing MCP server: {server_name}")
 
-        try:
-            # 1. 从 ToolRegistry 中移除工具
-            if self._registered_registry and server_name in self.tools_by_server:
-                for tool_name in self.tools_by_server[server_name]:
-                    self._registered_registry.unregister(tool_name)
-                    self.logger.debug(f"Unregistered MCP tool: {tool_name}")
+        # 1) 从 ToolRegistry 中移除工具
+        if self._registered_registry and server_name in self.tools_by_server:
+            for tool_name in list(self.tools_by_server[server_name].keys()):
+                self._registered_registry.unregister(tool_name)
 
-            # 2. 关闭连接
-            if server_name in self.connections:
-                connection = self.connections[server_name]
-                await connection.__aexit__(None, None, None)
-                del self.connections[server_name]
+        # 2) 让 runner 自己退出 async with（✅ __aexit__ 会在同一个 task 内执行）
+        stop_evt = self._server_stop.get(server_name)
+        if stop_evt:
+            stop_evt.set()
 
-            # 3. 清理工具记录
-            if server_name in self.tools_by_server:
-                tool_count = len(self.tools_by_server[server_name])
-                del self.tools_by_server[server_name]
-                self.logger.info(f"Removed {tool_count} tools from server '{server_name}'")
+        task = self._server_tasks.get(server_name)
+        if task:
+            await task  # 等它 clean exit
 
-        except Exception as e:
-            self.logger.error(f"Error removing MCP server '{server_name}': {e}")
-            raise
+        # 3) 清理本地记录
+        self._server_tasks.pop(server_name, None)
+        self._server_stop.pop(server_name, None)
+        self._server_ready.pop(server_name, None)
+
+        self.connections.pop(server_name, None)
+        tool_count = len(self.tools_by_server.get(server_name, {}))
+        self.tools_by_server.pop(server_name, None)
+
+        self.logger.info(f"Removed {tool_count} tools from server '{server_name}'")
 
     async def reload_server(self, server_name: str) -> None:
         """重新加载 MCP 服务器的工具
@@ -256,12 +271,22 @@ class MCPToolManager:
     async def cleanup(self) -> None:
         """清理所有 MCP 连接"""
         self.logger.info("Cleaning up MCP connections")
+        
+        if asyncio.get_running_loop() is not self.loop:
+            raise RuntimeError("cleanup() must be called inside MCP loop.")
 
-        for name in list(self.connections.keys()):
+        failed: list[str] = []
+
+        for name in list(self._server_tasks.keys()):
             try:
                 await self.remove_server(name)
             except Exception as e:
+                failed.append(name)
                 self.logger.warning(f"Error cleaning up MCP server '{name}': {e}")
+
+        if failed:
+            self.logger.warning(f"MCP cleanup incomplete; failed servers: {failed}")
+            return
 
         self.connections.clear()
         self.tools_by_server.clear()
