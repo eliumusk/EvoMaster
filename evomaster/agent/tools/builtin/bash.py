@@ -5,11 +5,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import Field
 
-from .base import BaseTool, BaseToolParams, ToolError
+from ..base import BaseTool, BaseToolParams, ToolError
 
 if TYPE_CHECKING:
     from evomaster.agent.session import BaseSession
@@ -80,20 +81,24 @@ class BashTool(BaseTool):
         )
         
         # 构建输出
-        output = result.get("stdout", "") or result.get("output", "")
+        # 优先使用合并输出（stdout+stderr），保证报错可见
+        output = result.get("output", "") or result.get("stdout", "")
         exit_code = result.get("exit_code", -1)
         working_dir = result.get("working_dir", "")
         
+        # 将相对路径转换为绝对路径
+        working_dir_abs = str(Path(working_dir).absolute()) if working_dir else ""
+        
         # 添加状态信息
         obs = output
-        if working_dir:
-            obs += f"\n[Current working directory: {working_dir}]"
+        if working_dir_abs:
+            obs += f"\n[Current working directory: {working_dir_abs}]"
         if exit_code != -1:
             obs += f"\n[Command finished with exit code {exit_code}]"
         
         info = {
             "exit_code": exit_code,
-            "working_dir": working_dir,
+            "working_dir": working_dir_abs,
         }
         
         return obs, info

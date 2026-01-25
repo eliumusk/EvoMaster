@@ -7,11 +7,12 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
-from evomaster.agent.session import BaseSession, SessionConfig
+if TYPE_CHECKING:
+    from evomaster.agent.session import BaseSession, SessionConfig
 
 
 class EnvConfig(BaseModel):

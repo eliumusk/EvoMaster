@@ -1,0 +1,34 @@
+# 示例场景配置文件
+# 使用方法：将此文件复制为 scenario.yaml，修改后运行 python main.py
+
+# Playground 名称（必需，使用连字符，如 'sentiment-analysis'）
+name: "sentiment-analysis"
+
+# 简短描述（可选）
+description: "情感分析智能体"
+
+# 详细场景描述（必需）
+scenario: |
+  分析用户评论的情感倾向，包括：
+
+  1. 读取评论数据（支持 CSV, JSON 格式）
+  2. 使用 NLP 技术分析情感
+  3. 提供情感得分和分类（正面/负面/中性）
+  4. 生成可视化报告
+
+  要求：
+  - 支持批量处理
+  - 提供详细的情感分数
+  - 生成统计图表
+
+# Session 类型：local 或 docker（可选，默认：local）
+session_type: "local"
+
+# 最大轮数（可选，默认：50）
+max_turns: 50
+
+# 参考的 playground（可选，用于学习现有实现）
+reference: null  # 例如：minimal, micro
+
+# 输出目录（可选，默认：playground/）
+output_dir: null

@@ -5,3 +5,11 @@ CLAUDE.md
 __pycache__/
 evomaster/env/images
 *zexi*
+logs/
+results.json
+playground/minimal-docker/workspace
+playground/minimal/workspace
+mcp_results.json
+runs/
+playground/minimal_multi_agent/workspace
+test_tool.py

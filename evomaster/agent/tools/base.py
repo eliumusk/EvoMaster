@@ -183,6 +183,60 @@ class ToolRegistry:
     def __len__(self) -> int:
         return len(self._tools)
 
+    # MCP 工具相关方法（支持方案C：混合方案）
+
+    def get_mcp_tools(self) -> list[BaseTool]:
+        """获取所有 MCP 工具
+
+        通过检查工具的 _is_mcp_tool 属性来识别 MCP 工具。
+
+        Returns:
+            MCP 工具列表
+        """
+        return [
+            tool for tool in self._tools.values()
+            if getattr(tool, '_is_mcp_tool', False)
+        ]
+
+    def get_builtin_tools(self) -> list[BaseTool]:
+        """获取所有内置工具（非 MCP 工具）
+
+        Returns:
+            内置工具列表
+        """
+        return [
+            tool for tool in self._tools.values()
+            if not getattr(tool, '_is_mcp_tool', False)
+        ]
+
+    def get_tools_by_server(self, server_name: str) -> list[BaseTool]:
+        """获取特定 MCP 服务器的所有工具
+
+        Args:
+            server_name: MCP 服务器名称
+
+        Returns:
+            该服务器的工具列表
+        """
+        return [
+            tool for tool in self._tools.values()
+            if getattr(tool, '_mcp_server', None) == server_name
+        ]
+
+    def get_mcp_server_names(self) -> list[str]:
+        """获取所有 MCP 服务器名称
+
+        Returns:
+            服务器名称列表（去重）
+        """
+        servers = set()
+        for tool in self._tools.values():
+            server = getattr(tool, '_mcp_server', None)
+            if server:
+                servers.add(server)
+        return sorted(list(servers))
+
+
 
 def create_default_registry(skill_registry: SkillRegistry | None = None) -> ToolRegistry:
     """创建默认的工具注册中心，包含所有内置工具
@@ -190,10 +244,7 @@ def create_default_registry(skill_registry: SkillRegistry | None = None) -> Tool
     Args:
         skill_registry: 可选的 SkillRegistry 实例，如果提供则注册 SkillTool
     """
-    from .bash import BashTool
-    from .editor import EditorTool
-    from .think import ThinkTool
-    from .finish import FinishTool
+    from .builtin import BashTool, EditorTool, ThinkTool, FinishTool
 
     registry = ToolRegistry()
     tools = [

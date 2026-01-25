@@ -5,16 +5,12 @@
 
 from __future__ import annotations
 
-import json
-import os
-import re
-import subprocess
-import tempfile
 import time
-from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import Field
+
+from evomaster.env.docker import DockerEnv, DockerEnvConfig, PS1_PATTERN, BashMetadata
 
 from .base import BaseSession, SessionConfig
 
@@ -26,74 +22,28 @@ class DockerSessionConfig(SessionConfig):
     working_dir: str = Field(default="/workspace", description="工作目录")
     memory_limit: str = Field(default="4g", description="内存限制")
     cpu_limit: float = Field(default=2.0, description="CPU 限制")
+    gpu_devices: str | list[str] | None = Field(default=None, description="GPU 设备，如 'all' 或 ['0', '1']，None 表示不使用 GPU")
     network_mode: str = Field(default="bridge", description="网络模式")
     volumes: dict[str, str] = Field(default_factory=dict, description="挂载卷 {host_path: container_path}")
     env_vars: dict[str, str] = Field(default_factory=dict, description="环境变量")
     auto_remove: bool = Field(default=True, description="容器结束后自动删除")
-
-
-# PS1 Prompt 配置，用于解析 bash 输出
-PS1_BEGIN = "\n===PS1JSONBEGIN===\n"
-PS1_END = "\n===PS1JSONEND===\n"
-PS1_PATTERN = re.compile(
-    f"{PS1_BEGIN.strip()}(.*?){PS1_END.strip()}",
-    re.DOTALL | re.MULTILINE,
-)
-
-
-class BashMetadata:
-    """Bash 执行元数据"""
-    
-    def __init__(
-        self,
-        exit_code: int = -1,
-        working_dir: str = "",
-        pid: int = -1,
-    ):
-        self.exit_code = exit_code
-        self.working_dir = working_dir
-        self.pid = pid
-
-    @classmethod
-    def to_ps1_prompt(cls) -> str:
-        """生成 PS1 提示符配置"""
-        prompt = "===PS1JSONBEGIN==="
-        json_str = json.dumps({
-            "pid": "$!",
-            "exit_code": "$?",
-            "working_dir": r"$(pwd)",
-        }, indent=2)
-        prompt += json_str.replace('"', r'\"')
-        prompt += "===PS1JSONEND===\n"
-        return prompt
-
-    @classmethod
-    def from_json(cls, json_str: str) -> BashMetadata:
-        """从 JSON 解析元数据"""
-        try:
-            data = json.loads(json_str)
-            return cls(
-                exit_code=int(data.get("exit_code", -1)),
-                working_dir=data.get("working_dir", ""),
-                pid=int(data.get("pid", -1)) if data.get("pid") else -1,
-            )
-        except (json.JSONDecodeError, ValueError):
-            return cls()
+    use_existing_container: str | None = Field(default=None, description="使用已存在的容器名称，如果设置则不会创建新容器")
 
 
 class DockerSession(BaseSession):
     """Docker Session 实现
     
     使用 Docker 容器提供隔离的执行环境。
-    内部使用 docker exec 来执行命令。
+    内部使用 DockerEnv 来完成底层操作。
     """
 
     def __init__(self, config: DockerSessionConfig | None = None):
         super().__init__(config)
         self.config: DockerSessionConfig = config or DockerSessionConfig()
-        self._container_id: str | None = None
-        self._tmux_session: str | None = None
-        self._tmux_log_path: str | None = None
+        # 创建 DockerEnv 实例
+        env_config = DockerEnvConfig(session_config=self.config)
+        self._env = DockerEnv(env_config)
+        # 会话状态管理
         self._last_ps1_count: int = 0
         self._prev_command_status: Literal["completed", "timeout"] = "completed"
         self._prev_command_output: str = ""
@@ -104,182 +54,33 @@ class DockerSession(BaseSession):
             self.logger.warning("Session already open")
             return
         
-        self.logger.info(f"Starting Docker container with image: {self.config.image}")
-        
-        # 构建 docker run 命令
-        cmd = ["docker", "run", "-d"]
-        
-        # 容器名
-        container_name = self.config.container_name or f"evomaster-{os.getpid()}-{int(time.time())}"
-        cmd.extend(["--name", container_name])
-        
-        # 资源限制
-        cmd.extend(["--memory", self.config.memory_limit])
-        cmd.extend(["--cpus", str(self.config.cpu_limit)])
-        
-        # 网络
-        cmd.extend(["--network", self.config.network_mode])
-        
-        # 工作目录
-        cmd.extend(["-w", self.config.working_dir])
-        
-        # 挂载卷
-        for host_path, container_path in self.config.volumes.items():
-            cmd.extend(["-v", f"{host_path}:{container_path}"])
-        
-        # 环境变量
-        for key, value in self.config.env_vars.items():
-            cmd.extend(["-e", f"{key}={value}"])
-        
-        # 自动删除
-        if self.config.auto_remove:
-            cmd.append("--rm")
-        
-        # 镜像和命令（使用 tail -f 保持容器运行）
-        cmd.extend([self.config.image, "tail", "-f", "/dev/null"])
-        
-        try:
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=60,
-            )
-            
-            if result.returncode != 0:
-                raise RuntimeError(f"Failed to start container: {result.stderr}")
-            
-            self._container_id = result.stdout.strip()
-            self.logger.info(f"Container started: {self._container_id[:12]}")
-            
-            # 初始化 tmux 会话（用于持久化 bash 环境）
-            self._setup_tmux()
-            
-            self._is_open = True
-            
-        except subprocess.TimeoutExpired:
-            raise RuntimeError("Timeout starting Docker container")
-        except Exception as e:
-            self.logger.error(f"Failed to start Docker container: {e}")
-            raise
-
-    def close(self) -> None:
-        """停止并删除容器"""
-        if not self._is_open:
-            return
-        
-        if self._container_id:
-            self.logger.info(f"Stopping container: {self._container_id[:12]}")
-            try:
-                subprocess.run(
-                    ["docker", "stop", self._container_id],
-                    capture_output=True,
-                    timeout=30,
-                )
-                if not self.config.auto_remove:
-                    subprocess.run(
-                        ["docker", "rm", "-f", self._container_id],
-                        capture_output=True,
-                        timeout=30,
-                    )
-            except Exception as e:
-                self.logger.warning(f"Error stopping container: {e}")
-        
-        self._container_id = None
-        self._is_open = False
-        self.logger.info("Session closed")
-
-    def _setup_tmux(self) -> None:
-        """设置 tmux 会话"""
-        session_name = f"evo-{self._container_id[:8]}"
-        log_path = f"/tmp/evo-{self._container_id[:8]}.log"
-        
-        self._tmux_session = session_name
-        self._tmux_log_path = log_path
-        
-        # 安装 tmux（如果需要）
-        self._docker_exec("apt-get update && apt-get install -y tmux || true", timeout=120)
-        
-        # 创建 tmux 会话
-        self._docker_exec(f"tmux new-session -d -s {session_name} 'bash -i'")
-        
-        # 设置管道日志
-        self._docker_exec(f"tmux pipe-pane -o -t {session_name} 'cat >> {log_path}'")
-        
-        # 设置 PS1 提示符
-        ps1 = BashMetadata.to_ps1_prompt()
-        init_cmd = f"PROMPT_COMMAND='PS1=\"{ps1}\"'"
-        self._tmux_send_keys(init_cmd, enter=True)
-        
-        # 触发第一个提示符
-        self._tmux_send_keys("", enter=True)
-        time.sleep(0.5)
+        # 使用 DockerEnv 来设置环境
+        if not self._env.is_ready:
+            self._env.setup()
         
         # 获取初始 PS1 计数
-        logs = self._get_tmux_logs()
+        logs = self._env.get_tmux_logs()
         matches = list(PS1_PATTERN.finditer(logs))
         self._last_ps1_count = len(matches)
         
-        self.logger.debug(f"Tmux session {session_name} initialized with {self._last_ps1_count} PS1 markers")
+        self._is_open = True
+        self.logger.info("Docker session opened")
 
-    def _docker_exec(
-        self,
-        command: str,
-        timeout: int | None = None,
-        workdir: str | None = None,
-    ) -> dict[str, Any]:
-        """在容器中执行命令（直接执行，非 tmux）"""
-        if not self._container_id:
-            raise RuntimeError("Container not started")
+    def close(self) -> None:
+        """关闭会话
         
-        timeout = timeout or self.config.timeout
+        如果 auto_remove=True，会停止并删除容器。
+        如果 auto_remove=False，只标记会话为关闭状态，容器继续运行以便复用。
+        """
+        if not self._is_open:
+            return
         
-        cmd = ["docker", "exec"]
-        if workdir:
-            cmd.extend(["-w", workdir])
-        cmd.extend([self._container_id, "bash", "-c", command])
+        # 使用 DockerEnv 来清理环境
+        if self._env.is_ready:
+            self._env.teardown()
         
-        try:
-            result = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-            )
-            return {
-                "stdout": result.stdout,
-                "stderr": result.stderr,
-                "exit_code": result.returncode,
-                "output": result.stdout + result.stderr,
-            }
-        except subprocess.TimeoutExpired:
-            return {
-                "stdout": "",
-                "stderr": f"Command timed out after {timeout}s",
-                "exit_code": -1,
-                "output": f"Command timed out after {timeout}s",
-            }
-
-    def _tmux_send_keys(self, keys: str, enter: bool = False) -> None:
-        """向 tmux 发送按键"""
-        if not self._tmux_session:
-            raise RuntimeError("Tmux session not initialized")
-        
-        # 转义单引号
-        escaped = keys.replace("'", "'\\''")
-        cmd = f"tmux send-keys -t {self._tmux_session} '{escaped}'"
-        if enter:
-            cmd += " C-m"
-        
-        self._docker_exec(cmd)
-
-    def _get_tmux_logs(self) -> str:
-        """获取 tmux 日志"""
-        if not self._tmux_log_path:
-            return ""
-        
-        result = self._docker_exec(f"cat {self._tmux_log_path} 2>/dev/null || echo ''")
-        return result.get("stdout", "")
+        self._is_open = False
+        self.logger.info("Session closed")
 
     def exec_bash(
         self,
@@ -315,11 +116,11 @@ class DockerSession(BaseSession):
             
             # 发送控制信号或输入
             if command.startswith("C-") and len(command) == 3:
-                self._tmux_send_keys(command, enter=False)
+                self._env.tmux_send_keys(command, enter=False)
             elif command == "":
                 pass  # 只获取日志
             else:
-                self._tmux_send_keys(command, enter=True)
+                self._env.tmux_send_keys(command, enter=True)
         else:
             # 正常命令执行
             if self._prev_command_status != "completed" and command != "":
@@ -330,7 +131,7 @@ class DockerSession(BaseSession):
                 }
             
             if command != "":
-                self._tmux_send_keys(command, enter=True)
+                self._env.tmux_send_keys(command, enter=True)
         
         # 等待命令完成
         start_time = time.time()
@@ -338,7 +139,7 @@ class DockerSession(BaseSession):
         self._prev_command_status = "timeout"
         
         while time.time() - start_time < timeout:
-            logs = self._get_tmux_logs()
+            logs = self._env.get_tmux_logs()
             matches = list(PS1_PATTERN.finditer(logs))
             ps1_count = len(matches)
             
@@ -350,7 +151,7 @@ class DockerSession(BaseSession):
             time.sleep(poll_interval)
         
         # 解析输出
-        logs = self._get_tmux_logs()
+        logs = self._env.get_tmux_logs()
         matches = list(PS1_PATTERN.finditer(logs))
         ps1_count = len(matches)
         
@@ -404,40 +205,71 @@ class DockerSession(BaseSession):
         return result
 
     def upload(self, local_path: str, remote_path: str) -> None:
-        """上传文件到容器"""
-        if not self._container_id:
-            raise RuntimeError("Container not started")
+        """上传文件到容器
         
-        # 确保远程目录存在
-        remote_dir = str(Path(remote_path).parent)
-        self._docker_exec(f"mkdir -p {remote_dir}")
+        如果目标路径在挂载的卷中，直接在宿主机复制文件。
+        """
+        if not self._is_open:
+            raise RuntimeError("Session not open")
         
-        cmd = ["docker", "cp", local_path, f"{self._container_id}:{remote_path}"]
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-        
-        if result.returncode != 0:
-            raise RuntimeError(f"Failed to upload file: {result.stderr}")
+        self._env.upload_file(local_path, remote_path)
 
+    def read_file(self, remote_path: str, encoding: str = "utf-8") -> str:
+        """读取远程文件内容（文本）
+        
+        如果路径在挂载的卷中，直接在宿主机读取。
+        """
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        return self._env.read_file_content(remote_path, encoding)
+    
+    def write_file(self, remote_path: str, content: str, encoding: str = "utf-8") -> None:
+        """写入内容到远程文件
+        
+        如果路径在挂载的卷中，直接在宿主机写入。
+        """
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        self._env.write_file_content(remote_path, content, encoding)
+    
     def download(self, remote_path: str, timeout: int | None = None) -> bytes:
-        """从容器下载文件"""
-        if not self._container_id:
-            raise RuntimeError("Container not started")
+        """从容器下载文件
         
-        timeout = timeout or 60
+        如果路径在挂载的卷中，直接在宿主机读取。
+        """
+        if not self._is_open:
+            raise RuntimeError("Session not open")
         
-        with tempfile.NamedTemporaryFile(delete=False) as f:
-            temp_path = f.name
+        return self._env.download_file(remote_path, timeout)
+    
+    def path_exists(self, remote_path: str) -> bool:
+        """检查远程路径是否存在
         
-        try:
-            cmd = ["docker", "cp", f"{self._container_id}:{remote_path}", temp_path]
-            result = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
-            
-            if result.returncode != 0:
-                raise RuntimeError(f"Failed to download file: {result.stderr}")
-            
-            with open(temp_path, "rb") as f:
-                return f.read()
-        finally:
-            if os.path.exists(temp_path):
-                os.unlink(temp_path)
-
+        如果路径在挂载的卷中，直接在宿主机检查。
+        """
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        return self._env.path_exists(remote_path)
+    
+    def is_file(self, remote_path: str) -> bool:
+        """检查远程路径是否是文件
+        
+        如果路径在挂载的卷中，直接在宿主机检查。
+        """
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        return self._env.is_file(remote_path)
+    
+    def is_directory(self, remote_path: str) -> bool:
+        """检查远程路径是否是目录
+        
+        如果路径在挂载的卷中，直接在宿主机检查。
+        """
+        if not self._is_open:
+            raise RuntimeError("Session not open")
+        
+        return self._env.is_directory(remote_path)

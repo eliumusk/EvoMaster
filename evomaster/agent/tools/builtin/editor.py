@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 from pydantic import Field
 
-from .base import BaseTool, BaseToolParams, ToolError, ToolParameterError
+from ..base import BaseTool, BaseToolParams, ToolError, ToolParameterError
 
 if TYPE_CHECKING:
     from evomaster.agent.session import BaseSession
@@ -150,21 +150,39 @@ class EditorTool(BaseTool):
         if not Path(path).is_absolute():
             raise ToolParameterError("path", path, "The path should be an absolute path, starting with `/`.")
         
-        # 检查路径类型
-        if session.is_file(path):
-            path_type = "file"
-        elif session.is_directory(path):
+        # 检查路径类型（优先检查目录，因为目录检查更可靠）
+        if session.is_directory(path):
             path_type = "dir"
+        elif session.is_file(path):
+            path_type = "file"
         elif session.path_exists(path):
-            path_type = "file"  # 其他类型当作文件处理
+            # 如果路径存在但既不是文件也不是目录，再次检查
+            # 可能是符号链接或其他特殊类型，尝试判断实际类型
+            if session.is_directory(path):
+                path_type = "dir"
+            elif session.is_file(path):
+                path_type = "file"
+            else:
+                # 未知类型，默认当作文件处理（但会在使用时再次检查）
+                path_type = "file"
         else:
             path_type = "not_exist"
         
         # 验证命令与路径类型的兼容性
         if path_type == "not_exist" and command != "create":
             raise ToolParameterError("path", path, f"The path {path} does not exist.")
-        if path_type != "not_exist" and command == "create":
-            raise ToolParameterError("path", path, f"File already exists at: {path}. Cannot overwrite files using command `create`.")
+        
+        # 对于 create 命令，需要更严格的检查
+        if command == "create":
+            # 再次确认路径不存在（防止误判）
+            if session.is_file(path):
+                raise ToolParameterError("path", path, f"File already exists at: {path}. Cannot overwrite files using command `create`.")
+            if session.is_directory(path):
+                raise ToolParameterError("path", path, f"The path {path} is a directory. Cannot create a file with the same name as a directory.")
+            if session.path_exists(path):
+                # 路径存在但不是文件也不是目录，可能是其他类型（如符号链接）
+                raise ToolParameterError("path", path, f"Path already exists at: {path}. Cannot overwrite using command `create`.")
+        
         if path_type == "dir" and command != "view":
             raise ToolParameterError("path", path, f"The path {path} is a directory and only the `view` command can be used on directories.")
         
@@ -178,14 +196,15 @@ class EditorTool(BaseTool):
         path_type: Literal["file", "dir", "not_exist"],
     ) -> tuple[str, dict[str, Any]]:
         """查看文件或目录"""
-        if path_type == "dir":
+        # 再次检查路径类型，确保判断正确（防止 path_type 误判）
+        if path_type == "dir" or session.is_directory(path):
             if view_range:
                 raise ToolParameterError("view_range", view_range, "The `view_range` parameter is not allowed for directories.")
             
             # 列出目录内容（最多 2 层）
             result = session.exec_bash(f"find -L {path} -maxdepth 2 -not -path '*/\\.*' | head -500 | sort")
             output = result.get("stdout", "")
-            output = maybe_truncate(output, notice=DIRECTORY_TRUNCATED_NOTICE)
+            output = maybe_truncate(output, max_size=MAX_OUTPUT_SIZE, notice=DIRECTORY_TRUNCATED_NOTICE)
             
             return f"Here's the files and directories up to 2 levels deep in {path}, excluding hidden items:\n{output}", {}
         
@@ -204,10 +223,11 @@ class EditorTool(BaseTool):
             
             if start < 1 or start > n_lines:
                 raise ToolParameterError("view_range", view_range, f"Start line {start} is out of range [1, {n_lines}].")
-            if end != -1 and end < start:
-                raise ToolParameterError("view_range", view_range, f"End line {end} should be >= start line {start}.")
-            if end > n_lines:
-                raise ToolParameterError("view_range", view_range, f"End line {end} exceeds file length {n_lines}.")
+            if end != -1:
+                if end < start:
+                    raise ToolParameterError("view_range", view_range, f"End line {end} should be >= start line {start}.")
+                if end > n_lines:
+                    raise ToolParameterError("view_range", view_range, f"End line {end} exceeds file length {n_lines}.")
             
             if end == -1:
                 content = "\n".join(lines[start - 1:])
@@ -248,6 +268,9 @@ class EditorTool(BaseTool):
             matches = list(re.finditer(pattern, content))
             
             if matches:
+                # 检查 strip 后是否相同
+                if old_str_stripped == new_str_stripped:
+                    raise ToolParameterError("new_str", new_str, "No replacement was performed. `new_str` and `old_str` must be different (after stripping whitespace).")
                 old_str = old_str_stripped
                 new_str = new_str_stripped
             else:
@@ -330,7 +353,7 @@ class EditorTool(BaseTool):
 
     def _format_output(self, content: str, descriptor: str, init_line: int = 1) -> str:
         """格式化输出（添加行号）"""
-        content = maybe_truncate(content)
+        content = maybe_truncate(content, max_size=MAX_OUTPUT_SIZE)
         numbered_lines = [
             f"{i + init_line:6}\t{line}"
             for i, line in enumerate(content.split("\n"))
