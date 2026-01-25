@@ -54,8 +54,9 @@ class BasePlayground:
         具体实现包括：
         1. 创建 LLM
         2. 创建 Session
-        3. 创建工具
-        4. 创建 Agent
+        3. 加载 Skills（如果启用）
+        4. 创建工具
+        5. 创建 Agent
 
         子类可以覆盖此方法添加额外逻辑。
         """
@@ -71,14 +72,29 @@ class BasePlayground:
         self.session = LocalSession(session_config)
         self.session.open()
 
-        # 3. 创建工具注册表
-        self.tools = create_default_registry()
+        # 3. 加载 Skills（如果启用）
+        skill_registry = None
+        # 将 config 转为字典以支持额外字段访问
+        config_dict = self.config.model_dump()
+        skills_config = config_dict.get("skills", {})
+        if skills_config.get("enabled", False):
+            self.logger.info("Skills enabled, loading skill registry...")
+            from pathlib import Path
+            from evomaster.skills import SkillRegistry
 
-        # 4. 创建 Agent
+            skills_root = Path(skills_config.get("skills_root", "evomaster/skills"))
+            skill_registry = SkillRegistry(skills_root)
+            self.logger.info(f"Loaded {len(skill_registry.get_all_skills())} skills")
+
+        # 4. 创建工具注册表（传入 skill_registry）
+        self.tools = create_default_registry(skill_registry)
+
+        # 5. 创建 Agent
         from evomaster.agent import Agent, AgentConfig
 
         agent_config_dict = self.config.agent.copy()
-        system_prompt = agent_config_dict.pop("system_prompt", self.config.system_prompt)
+        # 从 config_dict 中获取 system_prompt（如果有的话）
+        system_prompt = agent_config_dict.pop("system_prompt", config_dict.get("system_prompt", None))
 
         agent_cfg = AgentConfig(**agent_config_dict)
 
@@ -88,6 +104,7 @@ class BasePlayground:
             tools=self.tools,
             system_prompt=system_prompt,
             config=agent_cfg,
+            skill_registry=skill_registry,  # 传入 skill_registry
         )
 
         self.logger.info("Playground setup complete")
