@@ -30,6 +30,8 @@ from .mcp import (
     create_connection,
 )
 
+from .skill import SkillTool, SkillToolParams
+
 __all__ = [
     # Base
     "BaseTool",
@@ -45,6 +47,9 @@ __all__ = [
     "ThinkToolParams",
     "FinishTool",
     "FinishToolParams",
+    #Skill Tools
+    "SkillTool",
+    "SkillToolParams",
     # MCP Tools
     "MCPTool",
     "MCPToolManager",

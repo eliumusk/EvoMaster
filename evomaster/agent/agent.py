@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from evomaster.utils import BaseLLM
     from .session import BaseSession
     from .tools import ToolRegistry
+    from evomaster.skills import SkillRegistry
 
 
 class AgentConfig(BaseModel):
@@ -61,6 +62,7 @@ class BaseAgent(ABC):
         session: BaseSession,
         tools: ToolRegistry,
         config: AgentConfig | None = None,
+        skill_registry: SkillRegistry | None = None,
         output_config: dict[str, Any] | None = None,
         config_dir: Path | str | None = None,
     ):
@@ -71,6 +73,7 @@ class BaseAgent(ABC):
             session: 环境会话，用于执行工具
             tools: 工具注册中心
             config: Agent 配置
+            skill_registry: Skills 注册中心（可选）
             output_config: 输出显示配置
             config_dir: 配置目录路径，用于加载提示词文件
         """
@@ -78,6 +81,7 @@ class BaseAgent(ABC):
         self.session = session
         self.tools = tools
         self.config = config or AgentConfig()
+        self.skill_registry = skill_registry
 
         # 输出配置
         self.output_config = output_config or {}
@@ -544,6 +548,7 @@ class Agent(BaseAgent):
         user_prompt_file: str | Path | None = None,
         prompt_format_kwargs: dict[str, Any] | None = None,
         config: AgentConfig | None = None,
+        skill_registry: SkillRegistry | None = None,
         output_config: dict[str, Any] | None = None,
         config_dir: Path | str | None = None,
         enable_tools: bool = True,
@@ -558,12 +563,14 @@ class Agent(BaseAgent):
             user_prompt_file: 用户提示词文件路径（相对于config_dir或绝对路径）
             prompt_format_kwargs: 用于格式化提示词的参数字典（{}占位符）
             config: Agent 配置
+            skill_registry: Skills 注册中心（可选）
             output_config: 输出显示配置
             config_dir: 配置目录路径，用于加载提示词文件
             enable_tools: 是否启用工具调用（如果False，则tools可以为None或空）
         """
-        super().__init__(llm, session, tools, config, output_config, config_dir=config_dir)
+        super().__init__(llm, session, tools, config, skill_registry, output_config, config_dir=config_dir)
         
+
         # 存储提示词
         self._system_prompt: str | None = None
         self._user_prompt: str | None = None
@@ -590,21 +597,37 @@ class Agent(BaseAgent):
 
     def _default_system_prompt(self) -> str:
         """默认系统提示词"""
-        return """You are a helpful AI assistant that can execute tasks using tools.
+        prompt = """You are a helpful AI assistant that can execute tasks using tools.
 
 You have access to the following tools:
 - execute_bash: Execute bash commands in a terminal
 - str_replace_editor: View, create, and edit files
 - think: Think about the problem (does not affect the environment)
 - finish: Signal that you have completed the task
+"""
 
+        # 如果有 skill_registry，添加 skills 信息
+        if self.skill_registry is not None:
+            skills_info = self.skill_registry.get_meta_info_context()
+            if skills_info:
+                prompt += f"\n{skills_info}\n"
+                prompt += """
+You can use the 'use_skill' tool to:
+1. Get detailed information about a skill: action='get_info'
+2. Get reference documentation: action='get_reference'
+3. Run scripts from Operator skills: action='run_script'
+"""
+
+        prompt += """
 When you need to complete a task:
 1. First understand what needs to be done
-2. Use the available tools to accomplish the task
-3. When finished, use the finish tool to signal completion
+2. Check if any available skills can help you
+3. Use the available tools to accomplish the task
+4. When finished, use the finish tool to signal completion
 
 Always be careful with file operations and bash commands.
 """
+        return prompt
 
     def _get_system_prompt(self) -> str:
         """获取系统提示词，动态添加工作目录信息"""

@@ -14,6 +14,7 @@ from evomaster.config import ConfigManager
 from evomaster.utils import LLMConfig, create_llm
 from evomaster.agent import create_default_registry
 from evomaster.agent.session import LocalSession, LocalSessionConfig, DockerSession, DockerSessionConfig
+from evomaster.skills import SkillRegistry
 
 from .exp import BaseExp
 
@@ -303,6 +304,7 @@ class BasePlayground:
         agent_config: dict,
         enable_tools: bool = True,
         llm_config_dict: dict | None = None,
+        skill_registry: SkillRegistry | None = None,
     ):
         """创建 Agent 实例
 
@@ -368,6 +370,7 @@ class BasePlayground:
             user_prompt_file=user_prompt_file,
             prompt_format_kwargs=prompt_format_kwargs,
             config=agent_cfg,
+            skill_registry=skill_registry,
             output_config=output_config,
             config_dir=self.config_dir,
             enable_tools=enable_tools,
@@ -385,6 +388,7 @@ class BasePlayground:
         具体实现包括：
         1. 准备 LLM 配置
         2. 创建 Session（如果尚未创建）
+        3. 加载 Skills（如果启用）
         3. 创建工具注册表并初始化 MCP 工具
         4. 创建 Agent(s)
 
@@ -398,6 +402,7 @@ class BasePlayground:
 
         # 2. 创建 Session（如果尚未创建）
         self._setup_session()
+
 
         # 3. 创建工具注册表并初始化 MCP 工具
         self._setup_tools()
@@ -426,6 +431,22 @@ class BasePlayground:
             self.logger.info("Multi-agent playground setup complete")
         else:
             # 单 agent 模式（向后兼容）
+            skill_registry = None
+            # 将 config 转为字典以支持额外字段访问
+            config_dict = self.config.model_dump()
+            skills_config = config_dict.get("skills", {})
+            if skills_config.get("enabled", False):
+                self.logger.info("Skills enabled, loading skill registry...")
+                from pathlib import Path
+                from evomaster.skills import SkillRegistry
+
+                skills_root = Path(skills_config.get("skills_root", "evomaster/skills"))
+                skill_registry = SkillRegistry(skills_root)
+                self.logger.info(f"Loaded {len(skill_registry.get_all_skills())} skills")
+
+            # 4. 创建工具注册表（传入 skill_registry）
+            self.tools = create_default_registry(skill_registry)
+
             agent_config_dict = getattr(self.config, 'agent', None)
             if not agent_config_dict:
                 raise ValueError(
@@ -454,6 +475,7 @@ class BasePlayground:
                 agent_config=agent_config_dict,
                 enable_tools=enable_tools,
                 llm_config_dict=llm_config_dict,
+                skill_registry=skill_registry,
             )
             
             self.logger.info("Single-agent playground setup complete")

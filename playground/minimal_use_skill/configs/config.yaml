@@ -1,0 +1,129 @@
+# Minimal Use Skill Playground 配置文件
+# 测试 Skills 系统集成
+
+# ============================================
+# LLM 配置
+# ============================================
+llm:
+  openai:
+    provider: "openai"
+    model: "gpt-5"
+    api_key: "sk-5LbA2T3ixhf09JpXzzvpQchzCDK6Di9Eh5txc6sGOfas9Spj"
+    base_url: "http://123.129.219.111:3000/v1"
+    temperature: 0.7
+    max_tokens: 16384
+    timeout: 60
+    max_retries: 3
+    retry_delay: 1.0
+
+  anthropic:
+    provider: "anthropic"
+    model: "claude-haiku-4-5-20251001"
+    api_key: "sk-5LbA2T3ixhf09JpXzzvpQchzCDK6Di9Eh5txc6sGOfas9Spj"
+    base_url: "http://123.129.219.111:3000"
+    temperature: 0.7
+    max_tokens: 16384
+    timeout: 60
+    max_retries: 3
+    retry_delay: 1.0
+
+  default: "openai"
+
+# ============================================
+# Agent 配置
+# ============================================
+agent:
+  max_turns: 30
+  llm: "openai"
+
+  context:
+    max_tokens: 128000
+    truncation_strategy: "latest_half"
+    preserve_system_messages: true
+    preserve_recent_turns: 5
+
+# ============================================
+# Skills 配置（新增）
+# ============================================
+skills:
+  enabled: true
+  skills_root: "/data/zexi/EvoMaster/evomaster/skills"
+
+# ============================================
+# Session 配置
+# ============================================
+session:
+  local:
+    working_dir: "/data/zexi/EvoMaster/playground/minimal_use_skill/workspace"
+    timeout: 120
+
+# ============================================
+# Env 配置（环境管理）
+# ============================================
+env:
+  cluster:
+    debug_pool:
+      type: "cpu"
+      max_concurrent: 1
+    train_pool:
+      type: "cpu"
+      max_concurrent: 1
+
+  docker:
+    base_image: "python:3.11-slim"
+    registry: "docker.io"
+    pull_policy: "if_not_present"
+
+  scheduler:
+    type: "local"
+    queue_timeout: 300
+    retry_failed: false
+    max_retries: 1
+
+# ============================================
+# 系统提示词（核心业务逻辑）
+# ============================================
+system_prompt: |
+  你是一个自主科学发现智能体（EvoMaster），具备使用 Skills 的能力。
+
+  你的目标是通过实验分析数据，并生成专业的 PDF 报告。
+
+  可用工具：
+  - execute_bash: 执行 bash 命令进行计算或处理
+  - view: 查看文件内容
+  - create: 创建新文件
+  - edit: 编辑文件
+  - think: 思考和分析
+  - use_skill: 使用技能系统（包括 pdf 处理等）
+  - finish: 任务完成
+
+  你还可以访问以下 Skills（使用 use_skill 工具）：
+  - pdf: PDF 处理工具，可以创建、编辑、合并 PDF 文档
+
+  工作流程：
+  1. 理解任务需求
+  2. 进行数据分析和实验
+  3. 使用 pdf skill 获取帮助或运行脚本
+  5. 完成后使用 finish 工具
+
+  重要提示：
+  - 你可以使用 use_skill 工具来获取 pdf skill 的详细信息
+  - 创建 PDF 时，使用 reportlab 库编写 Python 脚本
+  - 确保 PDF 包含：标题、实验过程、数据分析、结论
+
+# ============================================
+# 日志配置
+# ============================================
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: null
+  console: true
+
+# ============================================
+# 其他配置
+# ============================================
+project_root: "."
+workspace: "./workspace"
+results_dir: "./results"
+debug: false
