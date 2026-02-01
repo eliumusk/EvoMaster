@@ -34,15 +34,21 @@ class BaseConfig(BaseModel, ABC):
 
 class ClusterPoolConfig(BaseConfig):
     """集群资源池配置"""
-    type: str = Field(description="资源类型: cpu, gpu")
+    type: str = Field(default="cpu", description="资源类型: cpu, gpu")
     max_concurrent: int = Field(default=5, description="最大并发数")
     resource_limits: dict[str, Any] = Field(default_factory=dict, description="资源限制")
 
 
 class ClusterConfig(BaseConfig):
     """集群配置"""
-    debug_pool: ClusterPoolConfig = Field(description="Debug 池配置")
-    train_pool: ClusterPoolConfig = Field(description="训练池配置")
+    debug_pool: ClusterPoolConfig = Field(
+        default_factory=lambda: ClusterPoolConfig(type="cpu"),
+        description="Debug 池配置"
+    )
+    train_pool: ClusterPoolConfig = Field(
+        default_factory=lambda: ClusterPoolConfig(type="cpu"),
+        description="训练池配置"
+    )
 
 
 class DockerEnvConfig(BaseConfig):
@@ -62,9 +68,9 @@ class SchedulerConfig(BaseConfig):
 
 class EnvConfig(BaseConfig):
     """环境配置"""
-    cluster: ClusterConfig = Field(description="集群配置")
-    docker: DockerEnvConfig = Field(description="Docker 配置")
-    scheduler: SchedulerConfig = Field(description="调度器配置")
+    cluster: ClusterConfig = Field(default_factory=ClusterConfig, description="集群配置")
+    docker: DockerEnvConfig = Field(default_factory=DockerEnvConfig, description="Docker 配置")
+    scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig, description="调度器配置")
 
 
 # ============================================

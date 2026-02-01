@@ -1,0 +1,105 @@
+# DeepResearch Team (serial) config
+
+llm:
+  openai:
+    provider: "openai"
+    model: "deepseek/deepseek-v3.2"
+    api_key: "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"
+    base_url: "https://openrouter.ai/api/v1"
+    temperature: 0.7
+    max_tokens: 16384
+    timeout: 60
+    max_retries: 3
+    retry_delay: 1.0
+
+  default: "openai"
+
+agents:
+  web:
+    llm: "openai"
+    max_turns: 20
+    enable_tools: true
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    system_prompt_file: "prompts/web_system_prompt.txt"
+    user_prompt_file: "prompts/web_user_prompt.txt"
+
+  paper:
+    llm: "openai"
+    max_turns: 20
+    enable_tools: true
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    system_prompt_file: "prompts/paper_system_prompt.txt"
+    user_prompt_file: "prompts/paper_user_prompt.txt"
+
+  biomni:
+    llm: "openai"
+    max_turns: 20
+    enable_tools: true
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    system_prompt_file: "prompts/biomni_system_prompt.txt"
+    user_prompt_file: "prompts/biomni_user_prompt.txt"
+
+  lead:
+    llm: "openai"
+    max_turns: 30
+    enable_tools: true
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    system_prompt_file: "prompts/lead_system_prompt.txt"
+    user_prompt_file: "prompts/lead_user_prompt.txt"
+
+mcp:
+  config_file: "mcp_config.json"
+  enabled: true
+
+session:
+  type: "local"
+  local:
+    working_dir: "./playground/deepresearch_team/workspace"
+    timeout: 60
+    symlinks: {}
+
+  docker:
+    image: "evomaster/base:latest"
+    container_name: null
+    use_existing_container: null
+    working_dir: "/workspace"
+    memory_limit: "64g"
+    cpu_limit: 16.0
+    gpu_devices: "0"
+    network_mode: "host"
+    volumes: {"./playground/deepresearch_team/workspace":"/workspace"}
+    env_vars: {}
+    auto_remove: false
+    timeout: 300
+
+llm_output:
+  show_in_console: true
+  log_to_file: true
+
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: null
+  console: true
+  log_path: "./logs/evomaster.log"
+
+project_root: "."
+workspace: "./workspace"
+results_dir: "./results"
+debug: false

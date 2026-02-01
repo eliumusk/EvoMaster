@@ -1,0 +1,6 @@
+任务描述：{description}
+
+要求：
+1) 使用 jina_search_query / jina_read_url 获取权威网页证据。
+2) 产出严格 JSON（AgentOutput），包含 evidence_prefix 与 evidence_id（从 01 递增，至少 3 条）。
+3) 完成后将 JSON 写入 agents/{task_id}.jsonl（相对工作目录），使用 bash 或 editor 工具保存。

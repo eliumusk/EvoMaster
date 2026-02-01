@@ -1,0 +1,15 @@
+任务描述：{description}
+
+请先用 bash 工具读取以下文件：
+- agents/{web_task_id}.jsonl
+- agents/{paper_task_id}.jsonl
+- agents/{biomni_task_id}.jsonl
+
+要求：
+1) 汇总 evidence_index（不重写 evidence_id）。
+2) 生成最终 JSON（FinalOutput），包含事实层/评价层/证据层结构。
+3) 输出前用 bash 或 editor 保存：
+   - output/evidence_index.json
+   - output/final.json
+
+只输出最终 JSON。

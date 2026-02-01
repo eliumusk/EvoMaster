@@ -1,0 +1,168 @@
+"""DeepResearch Team Playground (serial)
+
+Four-agent serial workflow: web -> paper -> biomni -> lead.
+Each agent gets a filtered ToolRegistry by MCP server.
+"""
+
+import logging
+import sys
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+# Ensure project root on sys.path
+project_root = Path(__file__).parent.parent.parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+from evomaster.core import BasePlayground, register_playground
+from evomaster.agent.tools.base import ToolRegistry
+from evomaster.agent.tools.builtin import BashTool, EditorTool, ThinkTool, FinishTool
+from evomaster.utils import LLMConfig, create_llm
+from evomaster.agent import Agent, AgentConfig
+from evomaster.agent.context import ContextConfig
+
+from .exp import DeepResearchExp
+
+if TYPE_CHECKING:
+    from evomaster.agent import Agent as AgentType
+
+
+@register_playground("deepresearch_team")
+class DeepResearchPlayground(BasePlayground):
+    """Serial multi-agent playground for deep research."""
+
+    def __init__(self, config_dir: Path | None = None, config_path: Path | None = None):
+        if config_path is None and config_dir is None:
+            config_dir = Path(__file__).parent.parent.parent.parent / "configs" / "agent" / "deepresearch_team"
+        super().__init__(config_dir=config_dir, config_path=config_path)
+        self.logger = logging.getLogger(self.__class__.__name__)
+        self.web_agent = None
+        self.paper_agent = None
+        self.biomni_agent = None
+        self.lead_agent = None
+        self.mcp_manager = None
+
+    def _build_tools_for_agent(self, mcp_servers: list[str]) -> ToolRegistry:
+        registry = ToolRegistry()
+        # Built-in tools for all agents
+        registry.register_many([BashTool(), EditorTool(), ThinkTool(), FinishTool()])
+        # MCP tools filtered by server
+        for server in mcp_servers:
+            for tool in self.tools.get_tools_by_server(server):
+                registry.register(tool)
+        return registry
+
+    def _create_agent_with_tools(
+        self,
+        name: str,
+        agent_config: dict,
+        tools: ToolRegistry,
+        llm_config_dict: dict,
+    ) -> Agent:
+        max_turns = agent_config.get("max_turns", 20)
+        context_config_dict = agent_config.get("context", {})
+        context_config = ContextConfig(**context_config_dict)
+        agent_cfg = AgentConfig(max_turns=max_turns, context_config=context_config)
+
+        output_config = self._get_output_config()
+        llm = create_llm(LLMConfig(**llm_config_dict), output_config=output_config)
+
+        system_prompt_file = agent_config.get("system_prompt_file")
+        user_prompt_file = agent_config.get("user_prompt_file")
+
+        playground_base = Path(str(self.config_dir).replace("configs/agent", "playground"))
+        if system_prompt_file:
+            prompt_path = Path(system_prompt_file)
+            if not prompt_path.is_absolute():
+                system_prompt_file = str((playground_base / prompt_path).resolve())
+        if user_prompt_file:
+            prompt_path = Path(user_prompt_file)
+            if not prompt_path.is_absolute():
+                user_prompt_file = str((playground_base / prompt_path).resolve())
+
+        prompt_format_kwargs = agent_config.get("prompt_format_kwargs", {})
+
+        agent = Agent(
+            llm=llm,
+            session=self.session,
+            tools=tools,
+            system_prompt_file=system_prompt_file,
+            user_prompt_file=user_prompt_file,
+            prompt_format_kwargs=prompt_format_kwargs,
+            config=agent_cfg,
+            output_config=output_config,
+            config_dir=self.config_dir,
+            enable_tools=agent_config.get("enable_tools", True),
+        )
+        return agent
+
+    def setup(self) -> None:
+        self.logger.info("Setting up deepresearch_team playground...")
+
+        llm_config_dict = self._setup_llm_config()
+        self._llm_config_dict = llm_config_dict
+
+        self._setup_session()
+        self._setup_tools()
+
+        agents_config = getattr(self.config, "agents", {})
+        if not agents_config:
+            raise ValueError("No agents configuration found. Please add 'agents' section to config.yaml")
+
+        if "web" in agents_config:
+            web_cfg = agents_config["web"]
+            web_tools = self._build_tools_for_agent(["jina"])
+            self.web_agent = self._create_agent_with_tools(
+                name="web",
+                agent_config=web_cfg,
+                tools=web_tools,
+                llm_config_dict=llm_config_dict,
+            )
+            self.logger.info("Web Agent created")
+
+        if "paper" in agents_config:
+            paper_cfg = agents_config["paper"]
+            paper_tools = self._build_tools_for_agent(["jina"])
+            self.paper_agent = self._create_agent_with_tools(
+                name="paper",
+                agent_config=paper_cfg,
+                tools=paper_tools,
+                llm_config_dict=llm_config_dict,
+            )
+            self.logger.info("Paper Agent created")
+
+        if "biomni" in agents_config:
+            biomni_cfg = agents_config["biomni"]
+            biomni_tools = self._build_tools_for_agent(["biomni"])
+            self.biomni_agent = self._create_agent_with_tools(
+                name="biomni",
+                agent_config=biomni_cfg,
+                tools=biomni_tools,
+                llm_config_dict=llm_config_dict,
+            )
+            self.logger.info("BioMNI Agent created")
+
+        if "lead" in agents_config:
+            lead_cfg = agents_config["lead"]
+            lead_tools = self._build_tools_for_agent([])
+            self.lead_agent = self._create_agent_with_tools(
+                name="lead",
+                agent_config=lead_cfg,
+                tools=lead_tools,
+                llm_config_dict=llm_config_dict,
+            )
+            self.logger.info("Lead Agent created")
+
+        self.logger.info("Deepresearch_team playground setup complete")
+
+    def _create_exp(self):
+        exp = DeepResearchExp(
+            web_agent=self.web_agent,
+            paper_agent=self.paper_agent,
+            biomni_agent=self.biomni_agent,
+            lead_agent=self.lead_agent,
+            config=self.config,
+        )
+        if self.run_dir:
+            exp.set_run_dir(self.run_dir)
+        return exp
