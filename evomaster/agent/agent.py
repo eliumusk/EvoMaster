@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -37,6 +38,14 @@ class AgentConfig(BaseModel):
     context_config: ContextConfig = Field(
         default_factory=ContextConfig,
         description="上下文管理配置"
+    )
+    parallel_mcp_tools: bool = Field(
+        default=False,
+        description="是否并发执行 MCP 工具调用"
+    )
+    max_parallel_mcp_tools: int = Field(
+        default=4,
+        description="MCP 工具并发上限（parallel_mcp_tools=True 时生效）"
     )
 
 
@@ -221,25 +230,64 @@ class BaseAgent(ABC):
 
         # 处理工具调用
         should_finish = False
-        for tool_call in assistant_message.tool_calls:
+        tool_results: dict[str, tuple[str, dict[str, Any]]] = {}
+        mcp_calls: list[tuple[int, Any]] = []
+        serial_calls: list[tuple[int, Any]] = []
+
+        for idx, tool_call in enumerate(assistant_message.tool_calls):
             self.logger.debug(f"Processing tool call: {tool_call.function.name}")
 
-            # 检查是否是 finish 工具
             if tool_call.function.name == "finish":
                 should_finish = True
                 break
 
-            # 执行工具
-            observation, info = self._execute_tool(tool_call)
+            tool = self.tools.get_tool(tool_call.function.name) if self.tools else None
+            is_mcp_tool = bool(tool and getattr(tool, "_is_mcp_tool", False))
+            if is_mcp_tool:
+                mcp_calls.append((idx, tool_call))
+            else:
+                serial_calls.append((idx, tool_call))
 
-            # 创建工具响应消息
+        # 先执行非 MCP 工具（保持原有串行行为）
+        for idx, tool_call in serial_calls:
+            observation, info = self._execute_tool(tool_call)
+            tool_results[str(idx)] = (observation, info)
+
+        # 并发执行 MCP 工具（可配置）
+        if mcp_calls:
+            if self.config.parallel_mcp_tools:
+                max_workers = max(1, min(self.config.max_parallel_mcp_tools, len(mcp_calls)))
+                with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                    futures = {
+                        executor.submit(self._execute_tool, tool_call): idx
+                        for idx, tool_call in mcp_calls
+                    }
+                    for future in as_completed(futures):
+                        idx = futures[future]
+                        try:
+                            observation, info = future.result()
+                        except Exception as e:
+                            observation, info = f"Tool execution error: {str(e)}", {"error": str(e)}
+                        tool_results[str(idx)] = (observation, info)
+            else:
+                for idx, tool_call in mcp_calls:
+                    observation, info = self._execute_tool(tool_call)
+                    tool_results[str(idx)] = (observation, info)
+
+        # 按原顺序写回 ToolMessage
+        for idx, tool_call in enumerate(assistant_message.tool_calls):
+            if tool_call.function.name == "finish":
+                break
+            result = tool_results.get(str(idx))
+            if result is None:
+                continue
+            observation, info = result
             tool_message = ToolMessage(
                 content=observation,
                 tool_call_id=tool_call.id,
                 name=tool_call.function.name,
                 meta={"info": info}
             )
-
             self.current_dialog.add_message(tool_message)
             step_record.tool_responses.append(tool_message)
 

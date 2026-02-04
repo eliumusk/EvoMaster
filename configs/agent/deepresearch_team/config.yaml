@@ -19,6 +19,8 @@ agents:
     llm: "openai"
     max_turns: 20
     enable_tools: true
+    parallel_mcp_tools: true
+    max_parallel_mcp_tools: 4
     context:
       max_tokens: 128000
       truncation_strategy: "latest_half"
@@ -31,6 +33,8 @@ agents:
     llm: "openai"
     max_turns: 20
     enable_tools: true
+    parallel_mcp_tools: true
+    max_parallel_mcp_tools: 4
     context:
       max_tokens: 128000
       truncation_strategy: "latest_half"
@@ -43,6 +47,8 @@ agents:
     llm: "openai"
     max_turns: 20
     enable_tools: true
+    parallel_mcp_tools: true
+    max_parallel_mcp_tools: 4
     context:
       max_tokens: 128000
       truncation_strategy: "latest_half"
@@ -55,6 +61,8 @@ agents:
     llm: "openai"
     max_turns: 30
     enable_tools: true
+    parallel_mcp_tools: false
+    max_parallel_mcp_tools: 2
     context:
       max_tokens: 128000
       truncation_strategy: "latest_half"

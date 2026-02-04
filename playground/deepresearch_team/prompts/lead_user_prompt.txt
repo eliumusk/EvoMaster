@@ -1,15 +1,32 @@
-任务描述：{description}
+Task: {description}
 
-请先用 bash 工具读取以下文件：
+First, read these files using bash:
 - agents/{web_task_id}.jsonl
 - agents/{paper_task_id}.jsonl
 - agents/{biomni_task_id}.jsonl
 
-要求：
-1) 汇总 evidence_index（不重写 evidence_id）。
-2) 生成最终 JSON（FinalOutput），包含事实层/评价层/证据层结构。
-3) 输出前用 bash 或 editor 保存：
-   - output/evidence_index.json
-   - output/final.json
+You MUST output a strict JSON FinalOutput with these fields:
+- disease
+- disease_id (optional)
+- synonyms
+- targets
+- genes
+- variants
+- epidemiology
+- treatments
+- scores: {{
+    severity: {{ score, rationale, evidence_ids }},
+    urgency: {{ score, rationale, evidence_ids }},
+    feasibility: {{ score, rationale, evidence_ids }},
+    overall: {{ score, calc, confidence }}
+  }}
+- data_quality: {{ coverage: {{ facts: [...], scores: [...] }}, gaps: [...] }}
+- evidence_index: list of evidence items (verbatim, keep evidence_id)
 
-只输出最终 JSON。
+Rules:
+1) Each score must cite evidence_ids.
+2) overall.calc must use 0.4/0.3/0.3 weights unless evidence suggests otherwise.
+3) If evidence is missing for any dimension, keep the field but add gaps and lower confidence.
+4) Only output final JSON. Save it to output/final.json using bash or editor.
+
+Do NOT save a separate evidence_index file; include evidence_index inside final.json.

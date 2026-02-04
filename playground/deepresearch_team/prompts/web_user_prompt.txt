@@ -1,6 +1,35 @@
-任务描述：{description}
+Task: {description}
 
-要求：
-1) 使用 jina_search_query / jina_read_url 获取权威网页证据。
-2) 产出严格 JSON（AgentOutput），包含 evidence_prefix 与 evidence_id（从 01 递增，至少 3 条）。
-3) 完成后将 JSON 写入 agents/{task_id}.jsonl（相对工作目录），使用 bash 或 editor 工具保存。
+Use MCP tools (jina_*) to search and read sources. Perform reflective, iterative searching to maximize coverage.
+
+Output: strict JSON AgentOutput with the following required fields:
+- task_id
+- role = "web"
+- disease
+- disease_id (optional)
+- summary
+- evidence: list of objects with fields:
+  - evidence_id (prefix WEB-; increment from 01)
+  - source_type = "web"
+  - source (organization/site)
+  - title
+  - url_or_id
+  - snippet (verbatim, core conclusion)
+  - date (YYYY-MM-DD or null)
+  - supports: {{ facts: [...], scores: [...] }}
+  - confidence (0-1)
+- gaps: list of missing evidence areas
+- stats: {{ evidence_count, coverage: {{ facts: [...], scores: [...] }} }}
+
+Supports rules:
+- supports.facts = list of fact categories (genes/variants/epidemiology/treatments/targets/clinical_manifestations/pathophysiology)
+- supports.scores = list of score dimensions ONLY: ["severity","urgency","feasibility"]
+  (This is for Lead to map evidence to scoring. Do NOT put numeric scores here.)
+
+Rules:
+1) evidence_count must be >= 8.
+2) covers at least 3 fact categories.
+3) covers at least 2 score dimensions.
+4) If coverage is insufficient, state gaps clearly and continue searching.
+
+Save JSON to agents/{task_id}.jsonl (relative workspace) using bash or editor.

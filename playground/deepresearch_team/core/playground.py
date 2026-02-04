@@ -60,9 +60,16 @@ class DeepResearchPlayground(BasePlayground):
         llm_config_dict: dict,
     ) -> Agent:
         max_turns = agent_config.get("max_turns", 20)
+        parallel_mcp_tools = agent_config.get("parallel_mcp_tools", False)
+        max_parallel_mcp_tools = agent_config.get("max_parallel_mcp_tools", 4)
         context_config_dict = agent_config.get("context", {})
         context_config = ContextConfig(**context_config_dict)
-        agent_cfg = AgentConfig(max_turns=max_turns, context_config=context_config)
+        agent_cfg = AgentConfig(
+            max_turns=max_turns,
+            context_config=context_config,
+            parallel_mcp_tools=parallel_mcp_tools,
+            max_parallel_mcp_tools=max_parallel_mcp_tools,
+        )
 
         output_config = self._get_output_config()
         llm = create_llm(LLMConfig(**llm_config_dict), output_config=output_config)
