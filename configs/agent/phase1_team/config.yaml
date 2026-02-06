@@ -3,7 +3,7 @@
 llm:
   openai:
     provider: "openai"
-    model: "deepseek/deepseek-v3.2"
+    model: "z-ai/glm-4.7"
     api_key: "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"
     base_url: "https://openrouter.ai/api/v1"
     temperature: 0.7
@@ -15,14 +15,28 @@ llm:
   default: "openai"
 
 agents:
+  planner:
+    llm: "openai"
+    max_turns: 10
+    enable_tools: true
+    parallel_mcp_tools: false
+    max_parallel_mcp_tools: 2
+    context:
+      max_tokens: 100000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 3
+    system_prompt_file: "prompts/planner_system_prompt.txt"
+    user_prompt_file: "prompts/planner_user_prompt.txt"
+
   web:
     llm: "openai"
-    max_turns: 20
+    max_turns: 30
     enable_tools: true
     parallel_mcp_tools: true
     max_parallel_mcp_tools: 4
     context:
-      max_tokens: 128000
+      max_tokens: 140000
       truncation_strategy: "latest_half"
       preserve_system_messages: true
       preserve_recent_turns: 5
@@ -31,12 +45,12 @@ agents:
 
   paper:
     llm: "openai"
-    max_turns: 20
+    max_turns: 30
     enable_tools: true
     parallel_mcp_tools: true
     max_parallel_mcp_tools: 4
     context:
-      max_tokens: 128000
+      max_tokens: 140000
       truncation_strategy: "latest_half"
       preserve_system_messages: true
       preserve_recent_turns: 5
@@ -45,12 +59,12 @@ agents:
 
   biomni:
     llm: "openai"
-    max_turns: 20
+    max_turns: 30
     enable_tools: true
     parallel_mcp_tools: true
     max_parallel_mcp_tools: 4
     context:
-      max_tokens: 128000
+      max_tokens: 140000
       truncation_strategy: "latest_half"
       preserve_system_messages: true
       preserve_recent_turns: 5
@@ -64,7 +78,7 @@ agents:
     parallel_mcp_tools: false
     max_parallel_mcp_tools: 2
     context:
-      max_tokens: 128000
+      max_tokens: 140000
       truncation_strategy: "latest_half"
       preserve_system_messages: true
       preserve_recent_turns: 5
@@ -78,7 +92,7 @@ mcp:
 session:
   type: "local"
   local:
-    working_dir: "./playground/deepresearch_team/workspace"
+    working_dir: "./playground/phase1_team/workspace"
     timeout: 60
     symlinks: {}
 
@@ -91,7 +105,7 @@ session:
     cpu_limit: 16.0
     gpu_devices: "0"
     network_mode: "host"
-    volumes: {"./playground/deepresearch_team/workspace":"/workspace"}
+    volumes: {"./playground/phase1_team/workspace":"/workspace"}
     env_vars: {}
     auto_remove: false
     timeout: 300

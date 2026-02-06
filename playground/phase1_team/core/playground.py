@@ -1,6 +1,6 @@
-"""DeepResearch Team Playground (serial)
+"""Phase1 Team Playground (planner + parallel research).
 
-Four-agent serial workflow: web -> paper -> biomni -> lead.
+Workflow: planner -> (web, paper, biomni in parallel) -> lead.
 Each agent gets a filtered ToolRegistry by MCP server.
 """
 
@@ -21,21 +21,22 @@ from evomaster.utils import LLMConfig, create_llm
 from evomaster.agent import Agent, AgentConfig
 from evomaster.agent.context import ContextConfig
 
-from .exp import DeepResearchExp
+from .exp import Phase1Exp
 
 if TYPE_CHECKING:
     from evomaster.agent import Agent as AgentType
 
 
-@register_playground("deepresearch_team")
-class DeepResearchPlayground(BasePlayground):
-    """Serial multi-agent playground for deep research."""
+@register_playground("phase1_team")
+class Phase1Playground(BasePlayground):
+    """Serial multi-agent playground for phase1."""
 
     def __init__(self, config_dir: Path | None = None, config_path: Path | None = None):
         if config_path is None and config_dir is None:
-            config_dir = Path(__file__).parent.parent.parent.parent / "configs" / "agent" / "deepresearch_team"
+            config_dir = Path(__file__).parent.parent.parent.parent / "configs" / "agent" / "phase1_team"
         super().__init__(config_dir=config_dir, config_path=config_path)
         self.logger = logging.getLogger(self.__class__.__name__)
+        self.planner_agent = None
         self.web_agent = None
         self.paper_agent = None
         self.biomni_agent = None
@@ -104,7 +105,7 @@ class DeepResearchPlayground(BasePlayground):
         return agent
 
     def setup(self) -> None:
-        self.logger.info("Setting up deepresearch_team playground...")
+        self.logger.info("Setting up phase1_team playground...")
 
         llm_config_dict = self._setup_llm_config()
         self._llm_config_dict = llm_config_dict
@@ -115,6 +116,17 @@ class DeepResearchPlayground(BasePlayground):
         agents_config = getattr(self.config, "agents", {})
         if not agents_config:
             raise ValueError("No agents configuration found. Please add 'agents' section to config.yaml")
+
+        if "planner" in agents_config:
+            planner_cfg = agents_config["planner"]
+            planner_tools = self._build_tools_for_agent([])
+            self.planner_agent = self._create_agent_with_tools(
+                name="planner",
+                agent_config=planner_cfg,
+                tools=planner_tools,
+                llm_config_dict=llm_config_dict,
+            )
+            self.logger.info("Planner Agent created")
 
         if "web" in agents_config:
             web_cfg = agents_config["web"]
@@ -129,7 +141,7 @@ class DeepResearchPlayground(BasePlayground):
 
         if "paper" in agents_config:
             paper_cfg = agents_config["paper"]
-            paper_tools = self._build_tools_for_agent(["jina"])
+            paper_tools = self._build_tools_for_agent(["paper_rag"])
             self.paper_agent = self._create_agent_with_tools(
                 name="paper",
                 agent_config=paper_cfg,
@@ -160,10 +172,11 @@ class DeepResearchPlayground(BasePlayground):
             )
             self.logger.info("Lead Agent created")
 
-        self.logger.info("Deepresearch_team playground setup complete")
+        self.logger.info("Phase1_team playground setup complete")
 
     def _create_exp(self):
-        exp = DeepResearchExp(
+        exp = Phase1Exp(
+            planner_agent=self.planner_agent,
             web_agent=self.web_agent,
             paper_agent=self.paper_agent,
             biomni_agent=self.biomni_agent,

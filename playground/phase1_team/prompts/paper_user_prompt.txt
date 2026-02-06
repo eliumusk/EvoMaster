@@ -1,0 +1,53 @@
+Task: {description}
+
+仅使用 `paper_rag` MCP 工具检索综述、临床试验和权威论文，迭代优化 query 直到覆盖关键证据。
+可用工具为：
+- `pmc_search`：检索候选文献片段与 `doc_id`，query应大于3个信息词,比如改写成"疾病 + 干预/机制 + 指标/终点 + 方法学"再检索，优先用英文医学术语短语，不要只用单词级泛词（如 cancer, therapy）
+- `pmc_read`：按 `doc_id` 读取指定章节内容
+
+先用 bash 读取 `plan.jsonl`，只执行其中 `assignee == "paper"` 的 subtasks：
+- 合并这些 subtasks 的 `goal/scope/queries` 作为你的文献检索边界
+- 优先执行 subtasks 里给出的 queries，再做同义改写扩展
+- 不要覆盖其他 agent（web/biomni）的主责任范围，除非该信息缺失且影响评分
+- 如果 `plan.jsonl` 缺失、解析失败或没有分配给 paper 的 subtasks，在 `gaps` 中明确记录并基于 Task 进行最小必要补充检索
+
+检索重点（按三维评分映射）：
+- urgency: 疾病进展速度、窗口期、早期干预与晚期干预疗效差异
+- severity: 疾病负担、替代疗法有效率/中断率/副作用
+- feasibility: 基因型-表型证据、动物模型外推性、最小矫正阈值、递送系统与编辑工具临床经验、监管终点先例
+
+必须纳入临床案例库证据（成功/失败/进行中），并尽量覆盖失败机制分析：免疫原性、脱靶风险、表达不足、CMC 问题。
+
+Output: strict JSON AgentOutput with the following required fields:
+- task_id
+- role = "paper"
+- disease
+- disease_id (optional)
+- summary
+- evidence: list of objects with fields:
+  - evidence_id (prefix PAPER-; increment from 01)
+  - source_type = "paper"
+  - source (journal/publisher)
+  - title
+  - url_or_id
+  - snippet (verbatim, core conclusion)
+  - date (YYYY-MM-DD or null)
+  - supports: {{ facts: [...], scores: [...] }}
+  - confidence (0-1)
+- gaps: list of missing evidence areas
+- stats: {{ evidence_count, coverage: {{ facts: [...], scores: [...] }} }}
+
+Supports rules:
+- supports.facts = list of fact categories (genes/variants/epidemiology/treatments/targets/clinical_manifestations/pathophysiology)
+- supports.scores = list of score dimensions ONLY: ["severity","urgency","feasibility"]
+  (Do NOT put numeric scores here.)
+
+Rules:
+1) evidence_count must be >= 8.
+2) covers at least 3 fact categories.
+3) covers at least 2 score dimensions (target all 3).
+4) 优先近 5 年高质量证据；关键历史先例可追溯到 10 年。
+5) `summary` 需简要说明已执行的 paper subtasks（来自 plan）与未覆盖项。
+6) If coverage is insufficient, state gaps clearly and continue searching.
+
+Save JSON to `paper.jsonl` (relative workspace) using bash or editor.

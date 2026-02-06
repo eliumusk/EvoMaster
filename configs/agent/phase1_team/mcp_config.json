@@ -13,6 +13,16 @@
         "/home/hpj/fenyiliu/Biomni/tutorials/examples/expose_biomni_server/run_mcp_server.py"
       ]
     },
+    "paper_rag": {
+      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "args": [
+        "-m",
+        "bio_rag.mcp_server"
+      ],
+      "env": {
+        "PYTHONPATH": "/home/hpj/fenyiliu"
+      }
+    },
     "cas_offinder": {
       "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
       "args": [
