@@ -3,9 +3,9 @@
 llm:
   openai:
     provider: "openai"
-    model: "z-ai/glm-4.7"
-    api_key: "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"
-    base_url: "https://openrouter.ai/api/v1"
+    model: "Vendor2/Claude-4.5-Sonnet"
+    api_key: "u0rgjezq53e5tv01000dg95v0yqn2eecv02b7z3r"
+    base_url: "https://api.gpugeek.com/v1"
     temperature: 0.7
     max_tokens: 16384
     timeout: 60

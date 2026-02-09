@@ -1,0 +1,127 @@
+# Phase2 Team (parallel) config
+
+llm:
+  openai:
+    provider: "openai"
+    model: "deepseek/deepseek-v3.2"
+    api_key: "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"
+    base_url: "https://openrouter.ai/api/v1"
+    temperature: 0.7
+    max_tokens: 163840
+    timeout: 60
+    max_retries: 3
+    retry_delay: 1.0
+
+  default: "openai"
+
+agents:
+  sequence:
+    llm: "openai"
+    max_turns: 20
+    enable_tools: true
+    parallel_mcp_tools: true
+    max_parallel_mcp_tools: 4
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    system_prompt_file: "prompts/sequence_system_prompt.txt"
+    user_prompt_file: "prompts/sequence_user_prompt.txt"
+
+  cell:
+    llm: "openai"
+    max_turns: 20
+    enable_tools: true
+    parallel_mcp_tools: false
+    max_parallel_mcp_tools: 2
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    system_prompt_file: "prompts/cell_system_prompt.txt"
+    user_prompt_file: "prompts/cell_user_prompt.txt"
+
+  delivery:
+    llm: "openai"
+    max_turns: 20
+    enable_tools: true
+    parallel_mcp_tools: false
+    max_parallel_mcp_tools: 2
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    system_prompt_file: "prompts/delivery_system_prompt.txt"
+    user_prompt_file: "prompts/delivery_user_prompt.txt"
+
+  verification:
+    llm: "openai"
+    max_turns: 20
+    enable_tools: true
+    parallel_mcp_tools: true
+    max_parallel_mcp_tools: 4
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    system_prompt_file: "prompts/verification_system_prompt.txt"
+    user_prompt_file: "prompts/verification_user_prompt.txt"
+
+  lead:
+    llm: "openai"
+    max_turns: 40
+    enable_tools: true
+    parallel_mcp_tools: true
+    max_parallel_mcp_tools: 4
+    context:
+      max_tokens: 128000
+      truncation_strategy: "latest_half"
+      preserve_system_messages: true
+      preserve_recent_turns: 5
+    system_prompt_file: "prompts/lead_system_prompt.txt"
+    user_prompt_file: "prompts/lead_user_prompt.txt"
+
+mcp:
+  config_file: "../phase2_team/mcp_config.json"
+  enabled: true
+
+session:
+  type: "local"
+  local:
+    working_dir: "./playground/phase2_team/workspace"
+    timeout: 60
+    symlinks: {}
+
+  docker:
+    image: "evomaster/base:latest"
+    container_name: null
+    use_existing_container: null
+    working_dir: "/workspace"
+    memory_limit: "64g"
+    cpu_limit: 16.0
+    gpu_devices: "0"
+    network_mode: "host"
+    volumes: {"./playground/phase2_team/workspace":"/workspace"}
+    env_vars: {}
+    auto_remove: false
+    timeout: 300
+
+llm_output:
+  show_in_console: true
+  log_to_file: true
+
+logging:
+  level: "INFO"
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  file: null
+  console: true
+  log_path: "./logs/evomaster.log"
+
+project_root: "."
+workspace: "./workspace"
+results_dir: "./results"
+debug: false

@@ -1,0 +1,18 @@
+Task: {description}
+
+First, read Phase1 final output using bash:
+- output/final.json
+
+You are a sequence design expert. Design gRNA and donor templates based on Phase1 results.
+Output: strict JSON with fields:
+- task_id
+- role = "sequence"
+- target_sequence
+- gRNA_sequences
+- pam_sites
+- donor_template
+- editor_type
+- design_notes
+- references: list of {source, url}
+
+Save JSON to sequence.jsonl (relative workspace) using bash or editor.
