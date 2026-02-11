@@ -1,0 +1,31 @@
+{
+  "mcpServers": {
+    "jina": {
+      "transport": "streamable-http",
+      "url": "https://mcp.jina.ai/v1",
+      "headers": {
+        "Authorization": "Bearer jina_b35345d44f0549f0bcbdb74506012b54XYwaGnqmUbC0t1hSVMX1Flvuji1H"
+      }
+    },
+    "biomni": {
+      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "args": [
+        "/data/lulab_commonspace/sunyuhong/Biomni/tutorials/examples/expose_biomni_server/run_mcp_server.py"
+        ],
+    "env": {
+      "PYTHONPATH": "/data/lulab_commonspace/sunyuhong/Biomni",
+      "COMPRESSION": "1"
+      }
+    },
+  "paper_rag": {
+    "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+    "args": [
+      "-m",
+      "bio_rag.mcp_server"
+    ],
+    "env": {
+      "PYTHONPATH": "/data/hpj"
+      }
+    }
+  }
+}

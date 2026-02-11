@@ -45,5 +45,7 @@ Rules:
 4) 关键标识优先使用规范 ID（MONDO/OMIM/Orphanet/HGNC/HGVS/ClinVar）。
 5) `summary` 需简要说明已执行的 biomni subtasks（来自 plan）与未覆盖项。
 6) If coverage is insufficient, state gaps clearly and continue searching.
+7) Turn-budget hard stop: if you estimate <= 3 turns remaining, stop searching immediately, finalize best-effort JSON with current evidence and gaps, save `biomni.jsonl`, then call finish.
+8) If you cannot reach rule (1) before turn limit, still submit a valid best-effort JSON (do not loop indefinitely).
 
 Save JSON to `biomni.jsonl` (relative workspace) using bash or editor.

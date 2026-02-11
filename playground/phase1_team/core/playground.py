@@ -15,8 +15,7 @@ if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
 from evomaster.core import BasePlayground, register_playground
-from evomaster.agent.tools.base import ToolRegistry
-from evomaster.agent.tools.builtin import BashTool, EditorTool, ThinkTool, FinishTool
+from evomaster.agent.tools.base import ToolRegistry, create_default_registry
 from evomaster.utils import LLMConfig, create_llm
 from evomaster.agent import Agent, AgentConfig
 from evomaster.agent.context import ContextConfig
@@ -42,11 +41,10 @@ class Phase1Playground(BasePlayground):
         self.biomni_agent = None
         self.lead_agent = None
         self.mcp_manager = None
+        self.skill_registry = None
 
-    def _build_tools_for_agent(self, mcp_servers: list[str]) -> ToolRegistry:
-        registry = ToolRegistry()
-        # Built-in tools for all agents
-        registry.register_many([BashTool(), EditorTool(), ThinkTool(), FinishTool()])
+    def _build_tools_for_agent(self, mcp_servers: list[str], skill_registry=None) -> ToolRegistry:
+        registry = create_default_registry(skill_registry)
         # MCP tools filtered by server
         for server in mcp_servers:
             for tool in self.tools.get_tools_by_server(server):
@@ -59,6 +57,7 @@ class Phase1Playground(BasePlayground):
         agent_config: dict,
         tools: ToolRegistry,
         llm_config_dict: dict,
+        skill_registry=None,
     ) -> Agent:
         max_turns = agent_config.get("max_turns", 20)
         parallel_mcp_tools = agent_config.get("parallel_mcp_tools", False)
@@ -101,6 +100,7 @@ class Phase1Playground(BasePlayground):
             output_config=output_config,
             config_dir=self.config_dir,
             enable_tools=agent_config.get("enable_tools", True),
+            skill_registry=skill_registry,
         )
         return agent
 
@@ -113,62 +113,83 @@ class Phase1Playground(BasePlayground):
         self._setup_session()
         self._setup_tools()
 
+        config_dict = self.config.model_dump()
+        skills_config = config_dict.get("skills", {})
+        if skills_config.get("enabled", False):
+            from evomaster.skills import SkillRegistry
+
+            skills_root = Path(skills_config.get("skills_root", "evomaster/skills"))
+            self.skill_registry = SkillRegistry(skills_root)
+            self.logger.info(f"Loaded {len(self.skill_registry.get_all_skills())} skills")
+        else:
+            self.skill_registry = None
+
         agents_config = getattr(self.config, "agents", {})
         if not agents_config:
             raise ValueError("No agents configuration found. Please add 'agents' section to config.yaml")
 
         if "planner" in agents_config:
             planner_cfg = agents_config["planner"]
-            planner_tools = self._build_tools_for_agent([])
+            planner_skill_registry = self.skill_registry if planner_cfg.get("enable_skills", False) else None
+            planner_tools = self._build_tools_for_agent([], skill_registry=planner_skill_registry)
             self.planner_agent = self._create_agent_with_tools(
                 name="planner",
                 agent_config=planner_cfg,
                 tools=planner_tools,
                 llm_config_dict=llm_config_dict,
+                skill_registry=planner_skill_registry,
             )
             self.logger.info("Planner Agent created")
 
         if "web" in agents_config:
             web_cfg = agents_config["web"]
-            web_tools = self._build_tools_for_agent(["jina"])
+            web_skill_registry = self.skill_registry if web_cfg.get("enable_skills", False) else None
+            web_tools = self._build_tools_for_agent(["jina"], skill_registry=web_skill_registry)
             self.web_agent = self._create_agent_with_tools(
                 name="web",
                 agent_config=web_cfg,
                 tools=web_tools,
                 llm_config_dict=llm_config_dict,
+                skill_registry=web_skill_registry,
             )
             self.logger.info("Web Agent created")
 
         if "paper" in agents_config:
             paper_cfg = agents_config["paper"]
-            paper_tools = self._build_tools_for_agent(["paper_rag"])
+            paper_skill_registry = self.skill_registry if paper_cfg.get("enable_skills", False) else None
+            paper_tools = self._build_tools_for_agent(["jina"], skill_registry=paper_skill_registry)
             self.paper_agent = self._create_agent_with_tools(
                 name="paper",
                 agent_config=paper_cfg,
                 tools=paper_tools,
                 llm_config_dict=llm_config_dict,
+                skill_registry=paper_skill_registry,
             )
             self.logger.info("Paper Agent created")
 
         if "biomni" in agents_config:
             biomni_cfg = agents_config["biomni"]
-            biomni_tools = self._build_tools_for_agent(["biomni"])
+            biomni_skill_registry = self.skill_registry if biomni_cfg.get("enable_skills", False) else None
+            biomni_tools = self._build_tools_for_agent(["biomni"], skill_registry=biomni_skill_registry)
             self.biomni_agent = self._create_agent_with_tools(
                 name="biomni",
                 agent_config=biomni_cfg,
                 tools=biomni_tools,
                 llm_config_dict=llm_config_dict,
+                skill_registry=biomni_skill_registry,
             )
             self.logger.info("BioMNI Agent created")
 
         if "lead" in agents_config:
             lead_cfg = agents_config["lead"]
-            lead_tools = self._build_tools_for_agent([])
+            lead_skill_registry = self.skill_registry if lead_cfg.get("enable_skills", False) else None
+            lead_tools = self._build_tools_for_agent([], skill_registry=lead_skill_registry)
             self.lead_agent = self._create_agent_with_tools(
                 name="lead",
                 agent_config=lead_cfg,
                 tools=lead_tools,
                 llm_config_dict=llm_config_dict,
+                skill_registry=lead_skill_registry,
             )
             self.logger.info("Lead Agent created")
 

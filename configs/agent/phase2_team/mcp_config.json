@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "cas_offinder": {
+      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "args": [
+        "/data/lulab_commonspace/sunyuhong/cas-offinder/server.py"
+      ]
+    },
+    "pegfinder": {
+      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "args": [
+        "/data/lulab_commonspace/sunyuhong/pegfinder-master/fastmcp_app.py"
+      ]
+    },
+    "base_editor_design_tool": {
+      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "args": [
+        "/data/lulab_commonspace/sunyuhong/base-editor-design-tool-master/mcp_server.py"
+      ]
+    }
+}
+}

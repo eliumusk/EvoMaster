@@ -3,9 +3,9 @@
 llm:
   openai:
     provider: "openai"
-    model: "Vendor2/Claude-4.5-Sonnet"
-    api_key: "u0rgjezq53e5tv01000dg95v0yqn2eecv02b7z3r"
-    base_url: "https://api.gpugeek.com/v1"
+    model: "deepseek/deepseek-v3.2"
+    api_key: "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"
+    base_url: "https://openrouter.ai/api/v1"
     temperature: 0.7
     max_tokens: 16384
     timeout: 60
@@ -47,7 +47,7 @@ agents:
     llm: "openai"
     max_turns: 30
     enable_tools: true
-    parallel_mcp_tools: true
+    parallel_mcp_tools: false
     max_parallel_mcp_tools: 4
     context:
       max_tokens: 140000
@@ -61,7 +61,8 @@ agents:
     llm: "openai"
     max_turns: 30
     enable_tools: true
-    parallel_mcp_tools: true
+    enable_skills: true
+    parallel_mcp_tools: false
     max_parallel_mcp_tools: 4
     context:
       max_tokens: 140000
@@ -88,6 +89,14 @@ agents:
 mcp:
   config_file: "mcp_config.json"
   enabled: true
+
+# ============================================
+# Skills 配置
+# ============================================
+skills:
+  enabled: true
+  skills_root: "/data/lulab_commonspace/sunyuhong/EvoMaster/evomaster/skills"
+
 
 session:
   type: "local"

@@ -7,9 +7,9 @@
 llm:
   openai:
     provider: "openai"
-    model: "gpt-5.2"
-    api_key: "sk-5LbA2T3ixhf09JpXzzvpQchzCDK6Di9Eh5txc6sGOfas9Spj"
-    base_url: "http://123.129.219.111:3000/v1"
+    model: "openrouter/pony-alpha"
+    api_key: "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"
+    base_url: "https://openrouter.ai/api/v1"
     temperature: 0.7
     max_tokens: 16384
     timeout: 60

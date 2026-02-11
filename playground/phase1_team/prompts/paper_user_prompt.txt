@@ -1,9 +1,7 @@
 Task: {description}
 
-仅使用 `paper_rag` MCP 工具检索综述、临床试验和权威论文，迭代优化 query 直到覆盖关键证据。
-可用工具为：
-- `pmc_search`：检索候选文献片段与 `doc_id`，query应大于3个信息词,比如改写成"疾病 + 干预/机制 + 指标/终点 + 方法学"再检索，优先用英文医学术语短语，不要只用单词级泛词（如 cancer, therapy）
-- `pmc_read`：按 `doc_id` 读取指定章节内容
+仅使用 MCP 工具（jina_*）检索综述、临床试验和权威论文，迭代优化 query 直到覆盖关键证据。
+
 
 先用 bash 读取 `plan.jsonl`，只执行其中 `assignee == "paper"` 的 subtasks：
 - 合并这些 subtasks 的 `goal/scope/queries` 作为你的文献检索边界
