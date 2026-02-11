@@ -34,5 +34,6 @@ Subtask 设计规则：
 3) `web` 侧重监管文件/指南/患者组织/公司公开信息；`paper` 侧重同行评审与临床研究；`biomni` 侧重基因与变异数据库。
 4) 计划中需体现来源优先级：一级（FDA/EMA/顶刊/注册库）> 二级（OMIM/ClinVar/Orphanet 等）> 三级（预印本/公司材料）。
 5) `expected_evidence` 使用事实类别枚举：genes/variants/epidemiology/treatments/targets/clinical_manifestations/pathophysiology。
+6) 至少包含位点级证据检索（HGVS/cDNA/蛋白变异、参考转录本、基因组坐标、序列/侧翼序列）与治疗研发阶段检索（Preclinical/Phase I/II/III/Approval）。
 
 Save JSON to `plan.jsonl` (relative workspace) using bash or editor.

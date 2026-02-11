@@ -1,6 +1,6 @@
 Task: {description}
 
-使用 biomni_* MCP 工具访问专业数据库（基因/变异/临床资源），并迭代搜索提升覆盖。
+使用现有的 skills 访问专业数据库（基因/变异/临床资源），并迭代搜索提升覆盖。
 
 先用 bash 读取 `plan.jsonl`，只执行其中 `assignee == "biomni"` 的 subtasks：
 - 合并这些 subtasks 的 `goal/scope/queries` 作为数据库检索边界
@@ -11,6 +11,9 @@ Task: {description}
 检索重点：
 - 疾病稳定标识与别名（MONDO/OMIM/Orphanet）
 - 致病基因与关键变异（HGNC/ClinVar/HGVS/rsid）
+- 基因符号、基因组坐标与突变细节（c./p. 标准式、参考基因组/转录本）
+- 目标序列与侧翼序列（100bp upstream + Target + 100bp downstream）
+- 治疗目标所需的具体纠正/敲除位点信息（便于构造 Therapeutic Goal）
 - 基因型-表型证据强度、人群分布、诊断率与可及性
 - 同靶点/同递送路径的已知安全性与临床进展线索
 
@@ -32,6 +35,11 @@ Output: strict JSON AgentOutput with the following required fields:
   - confidence (0-1)
 - gaps: list of missing evidence areas
 - stats: {{ evidence_count, coverage: {{ facts: [...], scores: [...] }} }}
+
+FinalOutput 对齐提醒（仅用于证据覆盖，不直接输出这些字段）：
+- gene symbol、Mutation Info（c./p.）
+- Flanking Sequence 与目标位点
+- Therapeutic Goal 所需的纠正/敲除信息
 
 Supports rules:
 - supports.facts = list of fact categories (genes/variants/epidemiology/treatments/targets/clinical_manifestations/pathophysiology)
