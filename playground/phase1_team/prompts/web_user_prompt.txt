@@ -51,5 +51,6 @@ Rules:
 4) 至少 2 条 evidence 来自一级来源（监管/注册库/权威机构）。
 5) `summary` 需简要说明已执行的 web subtasks（来自 plan）与未覆盖项。
 6) If coverage is insufficient, state gaps clearly and continue searching.
+7) 将来源中的研发阶段映射到统一枚举（Preclinical/Phase I/II/III/Approval），并在 evidence.snippet 中明确标注标准化阶段。
 
 Save JSON to `web.jsonl` (relative workspace) using bash or editor.

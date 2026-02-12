@@ -12,6 +12,7 @@ Skills 是 EvoMaster 的技能组件，包含：
 
 from .base import (
     BaseSkill,
+    FilteredSkillRegistry,
     KnowledgeSkill,
     OperatorSkill,
     SkillMetaInfo,
@@ -20,9 +21,9 @@ from .base import (
 
 __all__ = [
     "BaseSkill",
+    "FilteredSkillRegistry",
     "KnowledgeSkill",
     "OperatorSkill",
     "SkillMetaInfo",
     "SkillRegistry",
 ]
-

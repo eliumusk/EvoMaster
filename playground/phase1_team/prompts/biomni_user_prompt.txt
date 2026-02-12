@@ -1,6 +1,6 @@
 Task: {description}
 
-使用现有的 skills 访问专业数据库（基因/变异/临床资源），并迭代搜索提升覆盖。
+使用现有的 skills 访问专业数据库（基因/变异/临床资源）。
 
 先用 bash 读取 `plan.jsonl`，只执行其中 `assignee == "biomni"` 的 subtasks：
 - 合并这些 subtasks 的 `goal/scope/queries` 作为数据库检索边界
@@ -9,7 +9,7 @@ Task: {description}
 - 如果 `plan.jsonl` 缺失、解析失败或没有分配给 biomni 的 subtasks，在 `gaps` 中明确记录并基于 Task 进行最小必要补充检索
 
 检索重点：
-- 疾病稳定标识与别名（MONDO/OMIM/Orphanet）
+- 疾病稳定标识与别名（MONDO/Orphanet）
 - 致病基因与关键变异（HGNC/ClinVar/HGVS/rsid）
 - 基因符号、基因组坐标与突变细节（c./p. 标准式、参考基因组/转录本）
 - 目标序列与侧翼序列（100bp upstream + Target + 100bp downstream）
@@ -47,13 +47,21 @@ Supports rules:
   (Do NOT put numeric scores here.)
 
 Rules:
-1) evidence_count must be >= 8.
+1) evidence_count should be >= 6.
 2) covers at least 3 fact categories.
 3) covers at least 2 score dimensions (target all 3).
-4) 关键标识优先使用规范 ID（MONDO/OMIM/Orphanet/HGNC/HGVS/ClinVar）。
+4) 关键标识优先使用规范 ID（MONDO/Orphanet/HGNC/HGVS/ClinVar）。
 5) `summary` 需简要说明已执行的 biomni subtasks（来自 plan）与未覆盖项。
 6) If coverage is insufficient, state gaps clearly and continue searching.
-7) Turn-budget hard stop: if you estimate <= 3 turns remaining, stop searching immediately, finalize best-effort JSON with current evidence and gaps, save `biomni.jsonl`, then call finish.
 8) If you cannot reach rule (1) before turn limit, still submit a valid best-effort JSON (do not loop indefinitely).
-
+9) 至少 1 条 evidence 的 snippet 必须以可复制的结构化文本同时包含：hgvs_c/hgvs_p、reference transcript（含版本号，如 NM_）、genomic_locus（标注 hg38/hg19）、flanking sequence（100+target+100）。
+10) 若连续两轮检索未获得新增高价值证据（或遇到工具错误阻碍），立即整理现有证据并提交。
 Save JSON to `biomni.jsonl` (relative workspace) using bash or editor.
+
+终止与收尾：
+- 满足以下任一条件立即停止搜索、保存 biomni.jsonl 并调用 finish：
+  - evidence_count ≥ 6 且覆盖 ≥3 facts 与 ≥2 scores
+  - 连续两轮检索没有新增高价值证据
+  - 频繁遇到脚本/网络错误阻碍
+- 执行提示：使用现有脚本时，输出参数选用 '--output json'，文件保存用重定向 '>'；避免反复列目录或阅读 SKILL.md；直接运行必要查询并记录结果。
+

@@ -1,3 +1,8 @@
+# 项目开发要求
+- 每次修改代码前，必须先说明将修改哪些内容，以及为什么需要这样修改；在用户明确同意后，才能开始改代码。
+- 维护一个稳定的开发 TODO 文档；每次完成代码修改后，都要在该文档中追加记录本次改动内容。
+- 开发每一个功能后使用git commit提交本次功能
+
 # Repository Guidelines
 
 ## Project Structure & Module Organization

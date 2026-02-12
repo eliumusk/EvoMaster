@@ -8,12 +8,7 @@ Task: {description}
 - severity（严重性）: S1 经济与照护负担, S2 市场规模, S3 替代疗法缺陷
 - feasibility（可行性）: F1 生物学基础, F2 技术路径成熟度, F3 临床开发路径, F4 风险规避
 
-同时必须规划“结构化临床案例库”采集（成功/失败/进行中），并覆盖高风险失败案例检索：
-1) 高剂量 AAV 免疫毒性
-2) 病毒载体整合致癌风险
-3) 脱靶编辑不良事件
-4) 靶向/表达不足导致疗效不佳
-5) CMC 问题导致延迟/终止
+同时必须规划“结构化临床案例库”采集（成功/失败/进行中），并覆盖高风险失败案例检索
 
 输出：严格 JSON `PlannerOutput`，包含字段：
 - task_id
@@ -34,6 +29,11 @@ Subtask 设计规则：
 3) `web` 侧重监管文件/指南/患者组织/公司公开信息；`paper` 侧重同行评审与临床研究；`biomni` 侧重基因与变异数据库。
 4) 计划中需体现来源优先级：一级（FDA/EMA/顶刊/注册库）> 二级（OMIM/ClinVar/Orphanet 等）> 三级（预印本/公司材料）。
 5) `expected_evidence` 使用事实类别枚举：genes/variants/epidemiology/treatments/targets/clinical_manifestations/pathophysiology。
-6) 至少包含位点级证据检索（HGVS/cDNA/蛋白变异、参考转录本、基因组坐标、序列/侧翼序列）与治疗研发阶段检索（Preclinical/Phase I/II/III/Approval）。
+6) 针对基因编辑策略设计，`biomni` 的任务必须明确包含以下微观数据指令**：
+   - **精确位点信息**：必须包含 HGVS 标准命名、基因组坐标（Chr:Pos/GRCh38）、参考转录本 ID（RefSeq NM_）。
+   - **序列实体检索**：查询必须明确请求获取 **Flanking Sequence**（侧翼序列，明确指定如 +/- 100bp）、**Wild-Type Sequence**（野生型序列）、**Mutant Sequence**（突变后序列）以及 **Intended Edited Sequence**（预期修复后序列）。
+   - **靶器官特征**：明确检索患病器官名称、组织特异性表达数据（Tissue Expression），以及用于评估递送载体（如 AAV/LNP）的 **Tropism**（亲和力）数据。
+7) 至少包含位点级证据检索（HGVS/cDNA/蛋白变异、参考转录本、基因组坐标、序列/侧翼序列）与治疗研发阶段检索（Preclinical/Phase I/II/III/Approval）。
+8) "Before detailed research, check if the disease has distinct subtypes or phenotypes that require different therapeutic strategies. If yes, instruct the Search Agent to differentiate evidences for each subtype."
 
 Save JSON to `plan.jsonl` (relative workspace) using bash or editor.

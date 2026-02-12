@@ -340,3 +340,99 @@ class SkillRegistry:
                 results.append(skill)
 
         return results
+
+    def create_filtered(
+        self,
+        include: set[str] | None = None,
+        exclude: set[str] | None = None,
+    ) -> FilteredSkillRegistry:
+        """创建过滤后的 SkillRegistry 视图。
+
+        Args:
+            include: 允许的 skill 名称集合；为 None 时默认包含全部
+            exclude: 需要排除的 skill 名称集合
+
+        Returns:
+            过滤后的只读 registry 视图
+        """
+        return FilteredSkillRegistry(self, include=include, exclude=exclude)
+
+
+class FilteredSkillRegistry:
+    """SkillRegistry 过滤视图。
+
+    保持与 SkillRegistry 相同的核心查询接口，用于按 agent 暴露子集技能。
+    """
+
+    def __init__(
+        self,
+        source: SkillRegistry,
+        include: set[str] | None = None,
+        exclude: set[str] | None = None,
+    ):
+        self._source = source
+        self.skills_root = source.skills_root
+        self.logger = logging.getLogger(self.__class__.__name__)
+
+        all_names = {skill.meta_info.name for skill in source.get_all_skills()}
+
+        allowed = set(all_names) if include is None else set(include)
+        if exclude:
+            allowed -= set(exclude)
+        self._allowed_names = allowed
+
+    def get_skill(self, name: str) -> BaseSkill | None:
+        """获取指定名称的 skill（仅限允许集合）。"""
+        if name not in self._allowed_names:
+            return None
+        return self._source.get_skill(name)
+
+    def get_all_skills(self) -> list[BaseSkill]:
+        """获取所有可用 skills。"""
+        return [skill for skill in self._source.get_all_skills() if skill.meta_info.name in self._allowed_names]
+
+    def get_knowledge_skills(self) -> list[KnowledgeSkill]:
+        """获取所有可用 Knowledge skills。"""
+        return [
+            skill for skill in self._source.get_knowledge_skills()
+            if skill.meta_info.name in self._allowed_names
+        ]
+
+    def get_operator_skills(self) -> list[OperatorSkill]:
+        """获取所有可用 Operator skills。"""
+        return [
+            skill for skill in self._source.get_operator_skills()
+            if skill.meta_info.name in self._allowed_names
+        ]
+
+    def get_meta_info_context(self) -> str:
+        """获取可用 skills 的 meta_info，上下文格式与 SkillRegistry 保持一致。"""
+        lines = ["# Available Skills\n"]
+
+        knowledge_skills = self.get_knowledge_skills()
+        if knowledge_skills:
+            lines.append("## Knowledge Skills")
+            for skill in knowledge_skills:
+                lines.append(skill.to_context_string())
+            lines.append("")
+
+        operator_skills = self.get_operator_skills()
+        if operator_skills:
+            lines.append("## Operator Skills")
+            for skill in operator_skills:
+                lines.append(skill.to_context_string())
+            lines.append("")
+
+        return "\n".join(lines)
+
+    def search_skills(self, query: str) -> list[BaseSkill]:
+        """在可用 skills 内搜索。"""
+        query_lower = query.lower()
+        results = []
+
+        for skill in self.get_all_skills():
+            if (query_lower in skill.meta_info.name.lower() or
+                query_lower in skill.meta_info.description.lower()):
+                results.append(skill)
+
+        return results

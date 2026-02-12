@@ -3,7 +3,7 @@
 llm:
   openai:
     provider: "openai"
-    model: "deepseek/deepseek-v3.2"
+    model: "minimax/minimax-m2.1"
     api_key: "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"
     base_url: "https://openrouter.ai/api/v1"
     temperature: 0.7
@@ -47,6 +47,8 @@ agents:
     llm: "openai"
     max_turns: 30
     enable_tools: true
+    enable_skills: true
+    skills_include: ["biorxiv-database", "pubmed-database","openalex-database"]
     parallel_mcp_tools: false
     max_parallel_mcp_tools: 4
     context:
@@ -59,9 +61,12 @@ agents:
 
   biomni:
     llm: "openai"
-    max_turns: 30
+    max_turns: 40
     enable_tools: true
     enable_skills: true
+    # Optional per-agent skill filtering (exact skill names from SKILL.md)
+    # skills_include: ["gene-database", "clinvar-database", "ensembl-database"]
+    skills_exclude: ["biorxiv-database", "pubmed-database","openalex-database"]
     parallel_mcp_tools: false
     max_parallel_mcp_tools: 4
     context:

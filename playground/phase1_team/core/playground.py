@@ -51,6 +51,43 @@ class Phase1Playground(BasePlayground):
                 registry.register(tool)
         return registry
 
+    def _get_all_skill_names(self) -> set[str]:
+        """获取全量可用 skill 名称集合。"""
+        if self.skill_registry is None:
+            return set()
+        return {skill.meta_info.name for skill in self.skill_registry.get_all_skills()}
+
+    def _build_agent_skill_registry(self, agent_name: str, agent_cfg: dict):
+        """为指定 agent 构建过滤后的 skill registry。"""
+        if self.skill_registry is None:
+            return None
+
+        if not agent_cfg.get("enable_skills", False):
+            return None
+
+        all_skill_names = self._get_all_skill_names()
+        include_raw = agent_cfg.get("skills_include")
+        exclude_raw = agent_cfg.get("skills_exclude")
+
+        include = None if not include_raw else set(include_raw)
+        exclude = set(exclude_raw) if exclude_raw else set()
+
+        invalid_names = set()
+        if include:
+            invalid_names |= include - all_skill_names
+        if exclude:
+            invalid_names |= exclude - all_skill_names
+
+        if invalid_names:
+            available = ", ".join(sorted(all_skill_names))
+            invalid = ", ".join(sorted(invalid_names))
+            raise ValueError(
+                f"Invalid skill name(s) for agent '{agent_name}': [{invalid}]. "
+                f"Available skills: [{available}]"
+            )
+
+        return self.skill_registry.create_filtered(include=include, exclude=exclude)
+
     def _create_agent_with_tools(
         self,
         name: str,
@@ -130,8 +167,8 @@ class Phase1Playground(BasePlayground):
 
         if "planner" in agents_config:
             planner_cfg = agents_config["planner"]
-            planner_skill_registry = self.skill_registry if planner_cfg.get("enable_skills", False) else None
-            planner_tools = self._build_tools_for_agent([], skill_registry=planner_skill_registry)
+            planner_skill_registry = self._build_agent_skill_registry("planner", planner_cfg)
+            planner_tools = self._build_tools_for_agent(["jina"], skill_registry=planner_skill_registry)
             self.planner_agent = self._create_agent_with_tools(
                 name="planner",
                 agent_config=planner_cfg,
@@ -143,7 +180,7 @@ class Phase1Playground(BasePlayground):
 
         if "web" in agents_config:
             web_cfg = agents_config["web"]
-            web_skill_registry = self.skill_registry if web_cfg.get("enable_skills", False) else None
+            web_skill_registry = self._build_agent_skill_registry("web", web_cfg)
             web_tools = self._build_tools_for_agent(["jina"], skill_registry=web_skill_registry)
             self.web_agent = self._create_agent_with_tools(
                 name="web",
@@ -156,7 +193,7 @@ class Phase1Playground(BasePlayground):
 
         if "paper" in agents_config:
             paper_cfg = agents_config["paper"]
-            paper_skill_registry = self.skill_registry if paper_cfg.get("enable_skills", False) else None
+            paper_skill_registry = self._build_agent_skill_registry("paper", paper_cfg)
             paper_tools = self._build_tools_for_agent(["jina"], skill_registry=paper_skill_registry)
             self.paper_agent = self._create_agent_with_tools(
                 name="paper",
@@ -169,7 +206,7 @@ class Phase1Playground(BasePlayground):
 
         if "biomni" in agents_config:
             biomni_cfg = agents_config["biomni"]
-            biomni_skill_registry = self.skill_registry if biomni_cfg.get("enable_skills", False) else None
+            biomni_skill_registry = self._build_agent_skill_registry("biomni", biomni_cfg)
             biomni_tools = self._build_tools_for_agent(["biomni"], skill_registry=biomni_skill_registry)
             self.biomni_agent = self._create_agent_with_tools(
                 name="biomni",
@@ -182,7 +219,7 @@ class Phase1Playground(BasePlayground):
 
         if "lead" in agents_config:
             lead_cfg = agents_config["lead"]
-            lead_skill_registry = self.skill_registry if lead_cfg.get("enable_skills", False) else None
+            lead_skill_registry = self._build_agent_skill_registry("lead", lead_cfg)
             lead_tools = self._build_tools_for_agent([], skill_registry=lead_skill_registry)
             self.lead_agent = self._create_agent_with_tools(
                 name="lead",
