@@ -1,0 +1,48 @@
+Task: {description}
+
+First, read these files using bash:
+- plan.jsonl
+- web.jsonl
+- paper.jsonl
+- biomni.jsonl
+
+Output: strict JSON AgentOutput with the following required fields:：
+- disease
+- disease_id (optional)
+- synonyms
+- targets
+- genes
+- variants
+- treatments
+- gene symbol
+- Mutation Info: {mutation_type} (e.g., c.1024C>T, p.R342X)
+- Flanking Sequence (Required): {flanking_sequence} (Critical context: 100bp upstream + Target + 100bp downstream. Used to identify PAM sites and bystander bases.)
+- Therapeutic Goal: Specifies the precise molecular objective of the gene editing intervention. This must be a structured string that unambiguously defines the intended genomic alteration or functional outcome:{For Gene Correction/Restoration: 
+    Format: Correct [Target_Sequence] to [Corrected_Sequence] at [Genomic_Locus]
+    Example: Correct the T to A (rs334) to restore the wild-type GAG codon (Glu) in exon 1 of HBB (chr11:5,227,003)
+    For Gene Silencing/Knockout:
+    Format: Disrupt/Knockout [Target_Gene_Name] by [Mechanism] targeting [Specific_Site]
+    Example: Knockout BCL11A expression in erythroid cells by disrupting the GATA1 binding motif in its +58 kb enhancer (chr2:60,466,789-60,466,799)}
+- epidemiology
+- Current treatment options
+- research progress of existing treatment options (Drug Discovery, Preclinical Research, IND Filing, Clinical Trials Phase I/II/III, NDA/BLA Review and Approval)
+- scores: {{
+    severity: {{ score, rationale, evidence_ids }},
+    urgency: {{ score, rationale, evidence_ids }},
+    feasibility: {{ score, rationale, evidence_ids }},
+    overall: {{ score, calc, confidence }}
+  }}
+- data_quality: {{ coverage: {{ facts: [...], scores: [...] }}, gaps: [...] }}
+- evidence_index: list of evidence items (verbatim, keep evidence_id)
+
+评分映射要求：
+- severity 主要依据 S1/S2/S3（负担、市场规模、替代疗法缺陷）
+- urgency 主要依据 U1/U2/U3（未满足需求、窗口期、可及性）
+- feasibility 主要依据 F1/F2/F3/F4（生物学基础、技术成熟度、临床路径、风险规避）
+
+Rules:
+1) 每一个维度满分10分，overall.calc must use 0.4/0.3/0.3 weights unless evidence strongly supports adjustment.
+2) If evidence is missing for any dimension, keep the field, add gaps, and lower confidence.
+3) 保留证据冲突：若来源结论不一致，在 rationale 中明确冲突点与取舍依据。
+4) Only output final JSON. Save it to `output/final.json` using bash or editor.
+5) Each score must cite evidence_ids.Include evidence_index inside final.json.

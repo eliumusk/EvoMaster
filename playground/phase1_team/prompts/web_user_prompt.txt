@@ -1,0 +1,56 @@
+Task: {description}
+
+使用 MCP 工具（jina_*）检索并阅读网页来源，进行迭代式检索，最大化覆盖度与可追溯性。
+
+先用 bash 读取 `plan.jsonl`，只执行其中 `assignee == "web"` 的 subtasks：
+- 合并这些 subtasks 的 `goal/scope/queries` 作为你的检索边界
+- 优先执行 subtasks 里给出的 queries
+- 不要覆盖其他 agent（paper/biomni）的主责任范围，除非该信息缺失且影响评分
+- 如果 `plan.jsonl` 缺失、解析失败或没有分配给 web 的 subtasks，在 `gaps` 中明确记录并基于 Task 进行最小必要补充检索
+
+检索重点（按三维评分映射）：
+- urgency: 现有标准疗法局限、治疗窗口期、早筛可行性、地区可及性
+- severity: 医疗/照护负担、市场规模与诊断率趋势、替代疗法缺陷
+- feasibility: 监管先例、终点可接受性、CMC 风险、已知安全性风险
+
+优先来源：
+1) 监管与权威机构（FDA/EMA/ClinicalTrials.gov/指南）
+2) 权威数据库与患者组织（Orphanet/国家级患者组织）
+3) 公司公开信息与会议摘要（需标注来源级别）
+
+必须覆盖临床案例库信息（成功/失败/进行中），并尽量补充高风险失败案例（AAV 免疫毒性、整合致癌、脱靶不良事件、疗效不足、CMC 导致延迟/终止）。
+
+Output: strict JSON AgentOutput with the following required fields:
+- task_id
+- role = "web"
+- disease
+- disease_id (optional)
+- summary
+- evidence: list of objects with fields:
+  - evidence_id (prefix WEB-; increment from 01)
+  - source_type = "web"
+  - source (organization/site)
+  - title
+  - url_or_id
+  - snippet (verbatim, core conclusion)
+  - date (YYYY-MM-DD or null)
+  - supports: {{ facts: [...], scores: [...] }}
+  - confidence (0-1)
+- gaps: list of missing evidence areas
+- stats: {{ evidence_count, coverage: {{ facts: [...], scores: [...] }} }}
+
+Supports rules:
+- supports.facts = list of fact categories (genes/variants/epidemiology/treatments/targets/clinical_manifestations/pathophysiology)
+- supports.scores = list of score dimensions ONLY: ["severity","urgency","feasibility"]
+  (Do NOT put numeric scores here.)
+
+Rules:
+1) evidence_count must be >= 8.
+2) covers at least 3 fact categories.
+3) covers at least 2 score dimensions (target all 3).
+4) 至少 2 条 evidence 来自一级来源（监管/注册库/权威机构）。
+5) `summary` 需简要说明已执行的 web subtasks（来自 plan）与未覆盖项。
+6) If coverage is insufficient, state gaps clearly and continue searching.
+7) 将来源中的研发阶段映射到统一枚举（Preclinical/Phase I/II/III/Approval），并在 evidence.snippet 中明确标注标准化阶段。
+
+Save JSON to `web.jsonl` (relative workspace) using bash or editor.
