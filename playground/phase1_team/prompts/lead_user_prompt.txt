@@ -13,7 +13,6 @@ Output: strict JSON AgentOutput with the following required fields:：
 - targets
 - genes
 - variants
-- epidemiology
 - treatments
 - gene symbol
 - Mutation Info: {mutation_type} (e.g., c.1024C>T, p.R342X)
@@ -42,7 +41,7 @@ Output: strict JSON AgentOutput with the following required fields:：
 - feasibility 主要依据 F1/F2/F3/F4（生物学基础、技术成熟度、临床路径、风险规避）
 
 Rules:
-1) overall.calc must use 0.4/0.3/0.3 weights unless evidence strongly supports adjustment.
+1) 每一个维度满分10分，overall.calc must use 0.4/0.3/0.3 weights unless evidence strongly supports adjustment.
 2) If evidence is missing for any dimension, keep the field, add gaps, and lower confidence.
 3) 保留证据冲突：若来源结论不一致，在 rationale 中明确冲突点与取舍依据。
 4) Only output final JSON. Save it to `output/final.json` using bash or editor.

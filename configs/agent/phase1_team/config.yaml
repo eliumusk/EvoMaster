@@ -3,12 +3,24 @@
 llm:
   openai:
     provider: "openai"
-    model: "minimax/minimax-m2.1"
-    api_key: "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"
-    base_url: "https://openrouter.ai/api/v1"
+    model: "zhipu/GLM-4.6"
+    api_key: "u0rgjezq53e5tv01000dg95v0yqn2eecv02b7z3r"
+    base_url: "https://api.gpugeek.com/v1"
     temperature: 0.7
     max_tokens: 16384
     timeout: 60
+    max_retries: 3
+    retry_delay: 1.0
+
+  # Anthropic (Claude) 配置
+  anthropic:
+    provider: "anthropic"
+    model: "Vendor2/Claude-4.6-opus"
+    api_key: "u0rgjezq53e5tv01000dg95v0yqn2eecv02b7z3r"
+    base_url: "https://api.gpugeek.com"
+    temperature: 0.7
+    max_tokens: 4096
+    timeout: 300
     max_retries: 3
     retry_delay: 1.0
 
