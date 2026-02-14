@@ -1,0 +1,1420 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EvoMaster Phase-1 Results</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Sora:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #edf3f8;
+      --bg-alt: #e7eff7;
+      --panel: #ffffff;
+      --panel-soft: #f7fbff;
+      --line: #d3dfec;
+      --line-strong: #b8cbe0;
+      --text: #11263d;
+      --muted: #5f768f;
+      --brand: #0c6fd2;
+      --brand-strong: #0759ab;
+      --success: #17845a;
+      --warn: #b96a12;
+      --danger: #b63b36;
+      --neutral: #64748b;
+      --shadow: 0 20px 45px rgba(12, 54, 92, 0.08);
+      --shadow-soft: 0 8px 24px rgba(12, 54, 92, 0.06);
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 9px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(1300px 600px at 85% -10%, rgba(30, 102, 189, 0.14), transparent 60%),
+        radial-gradient(1000px 500px at -10% 120%, rgba(12, 111, 210, 0.1), transparent 50%),
+        linear-gradient(160deg, var(--bg), var(--bg-alt));
+    }
+
+    .app-shell {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 16px;
+      min-height: 100vh;
+      padding: 16px;
+    }
+
+    .sidebar {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.97), rgba(255, 255, 255, 0.92));
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      border-radius: var(--radius-lg);
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      overflow: hidden;
+      backdrop-filter: blur(4px);
+    }
+
+    .brand-card {
+      padding: 18px 18px 14px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(170deg, #f9fcff, #f1f7fd);
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      font-size: 11px;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--brand-strong);
+      font-weight: 700;
+    }
+
+    .brand-card h1 {
+      margin: 0;
+      font-family: "Sora", "IBM Plex Sans", sans-serif;
+      font-size: 20px;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-subtitle {
+      margin: 8px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .meta {
+      margin-top: 12px;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: rgba(12, 111, 210, 0.08);
+      border: 1px solid rgba(12, 111, 210, 0.2);
+    }
+
+    .filter-card {
+      margin: 12px;
+      padding: 12px;
+      background: var(--panel-soft);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      display: grid;
+      gap: 10px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+    }
+
+    input,
+    select {
+      width: 100%;
+      border: 1px solid var(--line-strong);
+      border-radius: 10px;
+      background: #fff;
+      padding: 9px 10px;
+      font-size: 13px;
+      color: var(--text);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    input:focus,
+    select:focus {
+      outline: none;
+      border-color: var(--brand);
+      box-shadow: 0 0 0 3px rgba(12, 111, 210, 0.15);
+    }
+
+    .filter-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .list-head {
+      padding: 0 14px 8px;
+      font-size: 12px;
+      color: var(--muted);
+      border-bottom: 1px solid #edf3f9;
+    }
+
+    .list-wrap {
+      overflow: auto;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .disease-row {
+      border-bottom: 1px solid #edf3f9;
+      padding: 10px 12px;
+      cursor: pointer;
+      background: #fff;
+      transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .disease-row:hover {
+      background: #f6fbff;
+      transform: translateX(2px);
+    }
+
+    .disease-row.active {
+      background: linear-gradient(145deg, #eaf4ff, #f3f9ff);
+      border-left: 3px solid var(--brand);
+      padding-left: 9px;
+    }
+
+    .row-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .row-name {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: #152d47;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .row-score {
+      font-size: 12px;
+      color: var(--brand-strong);
+      font-weight: 700;
+      min-width: 42px;
+      text-align: right;
+    }
+
+    .row-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .row-foot {
+      margin-top: 6px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      color: #45617d;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      font-weight: 600;
+    }
+
+    .chip.ready {
+      color: #086344;
+      background: rgba(23, 132, 90, 0.12);
+      border-color: rgba(23, 132, 90, 0.28);
+    }
+
+    .chip.partial {
+      color: #8b4a07;
+      background: rgba(185, 106, 18, 0.12);
+      border-color: rgba(185, 106, 18, 0.26);
+    }
+
+    .chip.pending {
+      color: #475569;
+      background: rgba(100, 116, 139, 0.13);
+      border-color: rgba(100, 116, 139, 0.26);
+    }
+
+    .pagination {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 10px;
+      border-top: 1px solid var(--line);
+      background: #f7fbff;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .pagination button {
+      border: 1px solid var(--line-strong);
+      background: #fff;
+      color: #2c425d;
+      border-radius: 8px;
+      padding: 5px 10px;
+      cursor: pointer;
+      font-size: 12px;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .pagination button:hover:not(:disabled) {
+      background: #eef6ff;
+      border-color: var(--brand);
+    }
+
+    .pagination button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .main {
+      min-width: 0;
+      overflow: auto;
+      background: rgba(255, 255, 255, 0.65);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-soft);
+      backdrop-filter: blur(4px);
+    }
+
+    .content-inner {
+      padding: 18px;
+      display: grid;
+      gap: 14px;
+      max-width: 1320px;
+      opacity: 0;
+      transform: translateY(6px);
+      animation: lift-in 0.35s ease forwards;
+    }
+
+    @keyframes lift-in {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+    }
+
+    .section-title {
+      margin: 0 0 12px;
+      font-family: "Sora", "IBM Plex Sans", sans-serif;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+      color: #173a62;
+    }
+
+    .hero {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      background: linear-gradient(130deg, rgba(14, 107, 206, 0.08), rgba(255, 255, 255, 0.9));
+    }
+
+    .hero h2 {
+      margin: 0;
+      font-family: "Sora", "IBM Plex Sans", sans-serif;
+      font-size: 24px;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+      color: #122e4c;
+    }
+
+    .hero-sub {
+      margin-top: 6px;
+      color: var(--muted);
+      font-size: 13px;
+      font-family: "JetBrains Mono", monospace;
+    }
+
+    .hero-tags {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tag {
+      border: 1px solid var(--line-strong);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 12px;
+      color: #3e5570;
+      background: #f8fbff;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .metric {
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: #fbfdff;
+      padding: 10px;
+    }
+
+    .metric-label {
+      font-size: 11px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .metric-value {
+      font-size: 26px;
+      line-height: 1.05;
+      font-weight: 700;
+      color: #173a62;
+    }
+
+    .metric-note {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .scores-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .score-tile {
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: #fbfdff;
+      padding: 10px;
+    }
+
+    .score-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .score-head span {
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: capitalize;
+      font-weight: 600;
+    }
+
+    .score-head strong {
+      font-size: 24px;
+      color: #173a62;
+      font-family: "Sora", "IBM Plex Sans", sans-serif;
+    }
+
+    .score-track {
+      height: 7px;
+      border-radius: 999px;
+      background: #e6edf7;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .score-track > span {
+      display: block;
+      height: 100%;
+      border-radius: 999px;
+      width: 0;
+      transition: width 0.35s ease;
+      background: var(--brand);
+    }
+
+    .score-tile.severity .score-track > span { background: #c95f54; }
+    .score-tile.urgency .score-track > span { background: #d0831c; }
+    .score-tile.feasibility .score-track > span { background: #2870ba; }
+    .score-tile.overall .score-track > span { background: #0c6fd2; }
+
+    .score-rationale {
+      font-size: 12px;
+      color: #506884;
+      line-height: 1.5;
+      max-height: 74px;
+      overflow: auto;
+      margin-bottom: 8px;
+    }
+
+    .score-foot {
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .geo-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
+      gap: 12px;
+      align-items: start;
+    }
+
+    .map-wrap {
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: #fff;
+      padding: 8px;
+      min-height: 390px;
+    }
+
+    #geoMap {
+      width: 100%;
+      height: 370px;
+    }
+
+    .info-stack {
+      display: grid;
+      gap: 8px;
+    }
+
+    .kv {
+      display: grid;
+      grid-template-columns: 160px 1fr;
+      gap: 8px;
+      font-size: 13px;
+      padding: 4px 0;
+      align-items: start;
+    }
+
+    .kv .k {
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .kv .v {
+      color: #16314f;
+      word-break: break-word;
+      line-height: 1.45;
+    }
+
+    .table-wrap {
+      max-height: 280px;
+      overflow: auto;
+      border: 1px solid #dce7f3;
+      border-radius: var(--radius-sm);
+      background: #fff;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th,
+    td {
+      border-bottom: 1px solid #ebf1f8;
+      padding: 7px 7px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: #f5faff;
+      color: #456282;
+      font-weight: 700;
+      z-index: 1;
+    }
+
+    details {
+      border: 1px solid #dce7f2;
+      border-radius: var(--radius-sm);
+      background: #fff;
+      padding: 8px 9px;
+    }
+
+    details + details {
+      margin-top: 8px;
+    }
+
+    details summary {
+      cursor: pointer;
+      font-size: 12px;
+      color: #225488;
+      font-weight: 600;
+      list-style: none;
+    }
+
+    details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details summary::after {
+      content: "+";
+      float: right;
+      color: #4b6c90;
+      font-size: 14px;
+    }
+
+    details[open] summary::after {
+      content: "-";
+    }
+
+    .evidence-item {
+      border-top: 1px dashed #e6edf7;
+      margin-top: 8px;
+      padding-top: 8px;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .evidence-id {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      color: #2f5b8c;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+
+    .source-tags {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .source-tag {
+      font-size: 11px;
+      border: 1px solid #d7e3f1;
+      border-radius: 999px;
+      padding: 3px 8px;
+      color: #405c7c;
+      background: #f6faff;
+    }
+
+    .muted {
+      color: var(--muted);
+    }
+
+    .empty {
+      color: #5f7389;
+      font-size: 13px;
+      padding: 11px;
+      border: 1px dashed #ccdaea;
+      border-radius: 10px;
+      background: #fafdff;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .mono-seq {
+      font-family: "JetBrains Mono", monospace;
+      font-size: 11px;
+      word-break: break-all;
+      line-height: 1.5;
+      color: #395777;
+      background: #f6fbff;
+      border: 1px solid #dde9f5;
+      border-radius: 8px;
+      padding: 8px;
+      margin-top: 4px;
+    }
+
+    @media (max-width: 1240px) {
+      .app-shell {
+        grid-template-columns: 320px 1fr;
+      }
+
+      .metric-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .geo-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 980px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+        padding: 10px;
+      }
+
+      .sidebar {
+        max-height: 50vh;
+      }
+
+      .main {
+        min-height: 50vh;
+      }
+
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+
+      .scores-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .content-inner {
+        padding: 12px;
+      }
+
+      .hero h2 {
+        font-size: 20px;
+      }
+
+      .filter-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .kv {
+        grid-template-columns: 1fr;
+        gap: 3px;
+      }
+
+      .map-wrap {
+        min-height: 320px;
+      }
+
+      #geoMap {
+        height: 300px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand-card">
+        <p class="eyebrow">EvoMaster</p>
+        <h1>Phase-1 Results Console</h1>
+        <p class="brand-subtitle">Cleaner view for disease prioritization, global footprint, and evidence quality.</p>
+        <div class="meta" id="metaInfo">Loading dashboard index...</div>
+      </div>
+
+      <div class="filter-card">
+        <div>
+          <label class="field-label" for="searchInput">Search</label>
+          <input id="searchInput" placeholder="Disease name / MONDO ID">
+        </div>
+        <div class="filter-grid">
+          <div>
+            <label class="field-label" for="statusFilter">Status</label>
+            <select id="statusFilter">
+              <option value="all">All</option>
+              <option value="ready">Ready</option>
+              <option value="partial">Partial</option>
+              <option value="pending">Pending</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="sortBy">Sort</label>
+            <select id="sortBy">
+              <option value="priority">Priority (Overall Score)</option>
+              <option value="readiness">Readiness</option>
+              <option value="name">Name A-Z</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="list-head" id="listCount">0 results</div>
+      <div class="list-wrap" id="diseaseList"></div>
+
+      <div class="pagination">
+        <button id="prevBtn">Prev</button>
+        <span id="pageInfo"></span>
+        <button id="nextBtn">Next</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="content-inner" id="detailPane">
+        <div class="empty">Loading dashboard data...</div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const PAGE_SIZE = 80;
+    const state = {
+      data: null,
+      filtered: [],
+      page: 1,
+      selectedId: null,
+      detailCache: new Map(),
+      renderToken: 0,
+    };
+
+    const statusConfig = {
+      both: { label: "Ready", className: "ready", group: "ready", rank: 3 },
+      final_only: { label: "Partial - Scores", className: "partial", group: "partial", rank: 2 },
+      geo_only: { label: "Partial - Geo", className: "partial", group: "partial", rank: 1 },
+      neither: { label: "Pending", className: "pending", group: "pending", rank: 0 },
+    };
+
+    const dimConfig = {
+      urgency: { label: "Urgency", className: "urgency" },
+      severity: { label: "Severity", className: "severity" },
+      feasibility: { label: "Feasibility", className: "feasibility" },
+      overall: { label: "Overall", className: "overall" },
+    };
+
+    function getStatus(bucket) {
+      return statusConfig[bucket] || statusConfig.neither;
+    }
+
+    function statusChip(bucket) {
+      const cfg = getStatus(bucket);
+      return `<span class="chip ${cfg.className}">${escapeHtml(cfg.label)}</span>`;
+    }
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text == null ? "" : String(text);
+      return div.innerHTML;
+    }
+
+    function scoreText(value, digits = 2) {
+      return value == null || Number.isNaN(Number(value)) ? "NA" : Number(value).toFixed(digits);
+    }
+
+    function scorePercent(value) {
+      const num = Number(value);
+      if (!Number.isFinite(num)) return 0;
+      return Math.max(0, Math.min(100, num * 10));
+    }
+
+    function confidenceText(value) {
+      if (value == null || value === "") return "NA";
+      if (typeof value === "number") {
+        if (value <= 1) return `${Math.round(value * 100)}%`;
+        return String(value);
+      }
+      const s = String(value).trim();
+      const num = Number(s);
+      if (Number.isFinite(num)) {
+        if (num <= 1) return `${Math.round(num * 100)}%`;
+      }
+      return s;
+    }
+
+    function safeValue(value, fallback = "N/A") {
+      const v = value == null ? "" : String(value).trim();
+      return v ? escapeHtml(v) : `<span class="muted">${fallback}</span>`;
+    }
+
+    function renderKv(label, value, fallback = "N/A") {
+      return `
+        <div class="kv">
+          <div class="k">${escapeHtml(label)}</div>
+          <div class="v">${safeValue(value, fallback)}</div>
+        </div>
+      `;
+    }
+
+    async function loadData() {
+      const pane = document.getElementById("detailPane");
+      pane.innerHTML = `<div class="empty">Loading dashboard index...</div>`;
+      try {
+        const r = await fetch("./data/dashboard_index.json", { cache: "no-store" });
+        if (!r.ok) throw new Error(`HTTP ${r.status} when loading dashboard_index.json`);
+        const data = await r.json();
+        if (!Array.isArray(data?.diseases)) throw new Error("Invalid dashboard index format");
+        state.data = data;
+        state.selectedId = data.diseases.length ? data.diseases[0].id : null;
+        renderMeta();
+        applyFilters();
+      } catch (err) {
+        pane.innerHTML = `<div class="empty">Failed to load dashboard index: ${escapeHtml(err.message || String(err))}</div>`;
+      }
+    }
+
+    function renderMeta() {
+      if (!state.data) return;
+      const meta = state.data.meta || {};
+      const buckets = meta.bucket_counts || {};
+      const ready = buckets.both || 0;
+      const partial = (buckets.final_only || 0) + (buckets.geo_only || 0);
+      const pending = buckets.neither || 0;
+      const total = meta.total_diseases || 0;
+      const txt = `${total} diseases | ${ready} ready | ${partial} partial | ${pending} pending`;
+      document.getElementById("metaInfo").textContent = txt;
+    }
+
+    function applyFilters() {
+      if (!state.data) return;
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const status = document.getElementById("statusFilter").value;
+      const sortBy = document.getElementById("sortBy").value;
+
+      let arr = state.data.diseases.filter(d => {
+        const name = (d.disease_name || "").toLowerCase();
+        const mondo = (d.mondo_id || "").toLowerCase();
+        const hitQuery = !q || name.includes(q) || mondo.includes(q);
+        const hitStatus = status === "all" || getStatus(d.bucket).group === status;
+        return hitQuery && hitStatus;
+      });
+
+      if (sortBy === "name") {
+        arr.sort((a, b) => (a.disease_name || "").localeCompare(b.disease_name || ""));
+      } else if (sortBy === "readiness") {
+        arr.sort((a, b) => {
+          const ra = getStatus(a.bucket).rank;
+          const rb = getStatus(b.bucket).rank;
+          if (ra !== rb) return rb - ra;
+          const sa = Number(a.overall_score ?? -1);
+          const sb = Number(b.overall_score ?? -1);
+          return sb - sa;
+        });
+      } else {
+        arr.sort((a, b) => {
+          const sa = Number(a.overall_score ?? -1);
+          const sb = Number(b.overall_score ?? -1);
+          if (sa !== sb) return sb - sa;
+          const ra = getStatus(a.bucket).rank;
+          const rb = getStatus(b.bucket).rank;
+          if (ra !== rb) return rb - ra;
+          return (a.disease_name || "").localeCompare(b.disease_name || "");
+        });
+      }
+
+      state.filtered = arr;
+      state.page = 1;
+      ensureSelection();
+      renderList();
+      renderDetail();
+    }
+
+    function ensureSelection() {
+      if (!state.filtered.length) {
+        state.selectedId = null;
+        return;
+      }
+      const found = state.filtered.some(d => d.id === state.selectedId);
+      if (!found) state.selectedId = state.filtered[0].id;
+    }
+
+    function renderList() {
+      const list = document.getElementById("diseaseList");
+      const start = (state.page - 1) * PAGE_SIZE;
+      const end = start + PAGE_SIZE;
+      const pageItems = state.filtered.slice(start, end);
+
+      document.getElementById("listCount").textContent = `${state.filtered.length} results`;
+
+      if (!pageItems.length) {
+        list.innerHTML = `<div class="empty" style="margin:12px;">No diseases match current filters.</div>`;
+      } else {
+        list.innerHTML = pageItems.map(d => {
+          const active = d.id === state.selectedId ? "active" : "";
+          const geoCount = d.geo_summary?.entry_count || 0;
+          return `
+            <div class="disease-row ${active}" data-id="${escapeHtml(d.id)}">
+              <div class="row-top">
+                <div class="row-name">${escapeHtml(d.disease_name || "")}</div>
+                <div class="row-score">${scoreText(d.overall_score)}</div>
+              </div>
+              <div class="row-meta">
+                ${statusChip(d.bucket)}
+                <span class="mono">${escapeHtml(d.mondo_id || "NO-MONDO")}</span>
+              </div>
+              <div class="row-foot">Geo entries: ${geoCount} | Final result: ${d.has_final ? "yes" : "no"}</div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      list.querySelectorAll(".disease-row").forEach(el => {
+        el.addEventListener("click", () => {
+          state.selectedId = el.getAttribute("data-id");
+          renderList();
+          renderDetail();
+        });
+      });
+
+      const totalPages = Math.max(1, Math.ceil(state.filtered.length / PAGE_SIZE));
+      document.getElementById("pageInfo").textContent = `${state.page} / ${totalPages}`;
+      document.getElementById("prevBtn").disabled = state.page <= 1;
+      document.getElementById("nextBtn").disabled = state.page >= totalPages;
+    }
+
+    async function loadDiseaseDetail(disease) {
+      if (!disease) return null;
+      if (state.detailCache.has(disease.id)) return state.detailCache.get(disease.id);
+
+      const detailsFile = disease.details_file || `${disease.id}.json`;
+      const detailUrl = `./data/details/${encodeURIComponent(detailsFile)}`;
+      const r = await fetch(detailUrl, { cache: "no-store" });
+      if (!r.ok) throw new Error(`HTTP ${r.status} when loading ${detailsFile}`);
+      const detail = await r.json();
+      state.detailCache.set(disease.id, detail);
+      return detail;
+    }
+
+    function renderGeoMap(geoSummary) {
+      const mapDiv = document.getElementById("geoMap");
+      if (!mapDiv) return;
+
+      const countryDist = geoSummary.country_distribution || {};
+      const locations = Object.keys(countryDist);
+      const values = Object.values(countryDist);
+
+      if (typeof Plotly === "undefined") {
+        mapDiv.innerHTML = `<div class="empty">Plotly not loaded. Country table is still available below.</div>`;
+        return;
+      }
+
+      if (locations.length) {
+        Plotly.newPlot(mapDiv, [{
+          type: "choropleth",
+          locationmode: "country names",
+          locations,
+          z: values,
+          colorscale: [
+            [0, "#dbeafe"],
+            [0.4, "#93c5fd"],
+            [0.7, "#3b82f6"],
+            [1, "#1d4ed8"],
+          ],
+          marker: { line: { color: "#ffffff", width: 0.35 } },
+          colorbar: { title: "Records" },
+        }], {
+          margin: { t: 4, r: 0, b: 0, l: 0 },
+          geo: {
+            projection: { type: "natural earth" },
+            showland: true,
+            landcolor: "#eef3f8",
+            showcountries: true,
+            countrycolor: "#c6d4e2",
+            showcoastlines: true,
+            coastlinecolor: "#9fb2c7",
+            showocean: true,
+            oceancolor: "#f8fbff",
+            bgcolor: "#ffffff",
+          },
+        }, { responsive: true, displayModeBar: false });
+        return;
+      }
+
+      const regionDist = geoSummary.region_distribution || {};
+      const regionNames = Object.keys(regionDist);
+      if (!regionNames.length) {
+        mapDiv.innerHTML = `<div class="empty">No geo entries available.</div>`;
+        return;
+      }
+
+      const regionCentroids = {
+        worldwide: [15, 0],
+        world: [15, 0],
+        international: [15, 0],
+        europe: [54, 15],
+        asia: [35, 100],
+        africa: [2, 20],
+        "north america": [45, -100],
+        "south america": [-15, -60],
+        "latin america": [-15, -70],
+        "middle east": [29, 45],
+        oceania: [-24, 135],
+        "south east asia": [10, 105],
+      };
+
+      const lats = [];
+      const lons = [];
+      const sizes = [];
+      const texts = [];
+
+      for (const [name, count] of Object.entries(regionDist)) {
+        const key = String(name || "").toLowerCase().trim();
+        const pos = regionCentroids[key];
+        if (!pos) continue;
+        lats.push(pos[0]);
+        lons.push(pos[1]);
+        sizes.push(Math.max(10, Math.min(48, 10 + Number(count || 0) * 3)));
+        texts.push(`${name}: ${count}`);
+      }
+
+      if (!lats.length) {
+        mapDiv.innerHTML = `<div class="empty">Only region-level geo entries found, but no centroid mapping is configured.</div>`;
+        return;
+      }
+
+      Plotly.newPlot(mapDiv, [{
+        type: "scattergeo",
+        mode: "markers+text",
+        lat: lats,
+        lon: lons,
+        text: texts,
+        textposition: "top center",
+        marker: {
+          size: sizes,
+          color: "#0c6fd2",
+          opacity: 0.72,
+          line: { color: "#ffffff", width: 1 },
+        },
+        hovertemplate: "%{text}<extra></extra>",
+      }], {
+        margin: { t: 4, r: 0, b: 0, l: 0 },
+        geo: {
+          projection: { type: "natural earth" },
+          showland: true,
+          landcolor: "#eef3f8",
+          showcountries: true,
+          countrycolor: "#c6d4e2",
+          showcoastlines: true,
+          coastlinecolor: "#9fb2c7",
+          showocean: true,
+          oceancolor: "#f8fbff",
+          bgcolor: "#ffffff",
+        },
+      }, { responsive: true, displayModeBar: false });
+    }
+
+    function renderEvidenceFromIds(evidenceMap, evidenceIds) {
+      if (!Array.isArray(evidenceIds) || !evidenceIds.length) {
+        return `<div class="muted">No linked evidence IDs.</div>`;
+      }
+
+      return evidenceIds.map(id => {
+        const ev = evidenceMap[id];
+        if (!ev) {
+          return `<div class="evidence-item"><span class="evidence-id">${escapeHtml(id)}</span><span class="muted">Missing in evidence index</span></div>`;
+        }
+
+        const text = escapeHtml(ev.text || "");
+        const src = escapeHtml(ev.source || "Unknown source");
+        const title = ev.title ? `<div><strong>Title:</strong> ${escapeHtml(ev.title)}</div>` : "";
+        const url = ev.url_or_id ? `<div><strong>Link/ID:</strong> ${escapeHtml(ev.url_or_id)}</div>` : "";
+
+        return `
+          <div class="evidence-item">
+            <div><span class="evidence-id">${escapeHtml(id)}</span><span class="muted">${src}</span></div>
+            ${title}
+            ${url}
+            <div>${text || '<span class="muted">No text content</span>'}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function renderDetail() {
+      const pane = document.getElementById("detailPane");
+      const disease = state.filtered.find(d => d.id === state.selectedId);
+      if (!disease) {
+        pane.innerHTML = `<div class="empty">No disease selected.</div>`;
+        return;
+      }
+
+      const token = ++state.renderToken;
+      pane.innerHTML = `<div class="empty">Loading detail for ${escapeHtml(disease.disease_name || disease.id)}...</div>`;
+
+      let detail = null;
+      try {
+        detail = await loadDiseaseDetail(disease);
+      } catch (err) {
+        if (token !== state.renderToken) return;
+        pane.innerHTML = `<div class="empty">Failed to load detail: ${escapeHtml(err.message || String(err))}</div>`;
+        return;
+      }
+      if (token !== state.renderToken) return;
+
+      const finalData = detail?.final || null;
+      const geoSummary = detail?.geo?.summary || disease.geo_summary || {};
+      const geoEntries = Array.isArray(detail?.geo?.entries) ? detail.geo.entries : [];
+      const matchedOrphaCodes = detail?.matched_orpha_codes || disease.matched_orpha_codes || [];
+
+      const topGeoRows = (geoSummary.top_geographies || []).map(item => `
+        <tr><td>${escapeHtml(item.name)}</td><td>${item.count}</td></tr>
+      `).join("");
+
+      const regionDist = geoSummary.region_distribution || {};
+      const regionRows = Object.entries(regionDist)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 30)
+        .map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${v}</td></tr>`)
+        .join("");
+
+      let scoreSection = `<div class="empty">No final score data yet for this disease.</div>`;
+      let confidenceDisplay = "NA";
+      let overallDisplay = scoreText(disease.overall_score);
+      let evidenceCount = 0;
+
+      if (finalData?.scores) {
+        const evidenceMap = {};
+        (finalData.evidence_index || []).forEach(ev => {
+          if (ev?.evidence_id) evidenceMap[ev.evidence_id] = ev;
+        });
+        evidenceCount = (finalData.evidence_index || []).length;
+
+        const overallScore = finalData.scores?.overall?.score;
+        if (overallScore != null && !Number.isNaN(Number(overallScore))) {
+          overallDisplay = scoreText(overallScore);
+        }
+        confidenceDisplay = confidenceText(finalData.scores?.overall?.confidence);
+
+        const dims = ["urgency", "severity", "feasibility", "overall"];
+        const cards = dims.map(dim => {
+          const s = finalData.scores[dim] || {};
+          const cfg = dimConfig[dim] || { label: dim, className: "overall" };
+          const rationale = escapeHtml(s.rationale || "");
+          const eids = Array.isArray(s.evidence_ids) ? s.evidence_ids : [];
+          const evidenceDetail = renderEvidenceFromIds(evidenceMap, eids);
+          const calc = dim === "overall" && s.calc ? `<span>calc: ${escapeHtml(s.calc)}</span>` : "";
+          const conf = dim === "overall" && s.confidence != null ? `<span>confidence: ${escapeHtml(confidenceText(s.confidence))}</span>` : "";
+
+          return `
+            <article class="score-tile ${cfg.className}">
+              <div class="score-head">
+                <span>${escapeHtml(cfg.label)}</span>
+                <strong>${scoreText(s.score)}</strong>
+              </div>
+              <div class="score-track"><span style="width:${scorePercent(s.score)}%;"></span></div>
+              <div class="score-rationale">${rationale || '<span class="muted">No rationale provided.</span>'}</div>
+              <div class="score-foot">${calc}${conf}</div>
+              <details>
+                <summary>Evidence (${eids.length})</summary>
+                ${evidenceDetail}
+              </details>
+            </article>
+          `;
+        }).join("");
+
+        scoreSection = `<div class="scores-grid">${cards}</div>`;
+      }
+
+      const identifiers = finalData?.identifiers || {};
+      const mp = finalData?.molecular_profile || {};
+      const seq = finalData?.sequences || {};
+      const cl = finalData?.clinical_landscape || {};
+      const therapeuticGoal = finalData?.therapeutic_goal || "";
+      const allEvidence = finalData?.evidence_index || [];
+
+      const sourceCounter = {};
+      for (const ev of allEvidence) {
+        const src = (ev.source || ev.source_type || "Unknown").trim() || "Unknown";
+        sourceCounter[src] = (sourceCounter[src] || 0) + 1;
+      }
+      const sourceTags = Object.entries(sourceCounter)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([src, cnt]) => `<span class="source-tag">${escapeHtml(src)}: ${cnt}</span>`)
+        .join("");
+
+      const evidenceTableRows = allEvidence.slice(0, 120).map(ev => `
+        <tr>
+          <td>${escapeHtml(ev.evidence_id || "")}</td>
+          <td>${escapeHtml(ev.source || ev.source_type || "")}</td>
+          <td>${escapeHtml(ev.text || "")}</td>
+        </tr>
+      `).join("");
+
+      const geoEntryCount = geoSummary.entry_count || 0;
+
+      pane.innerHTML = `
+        <section class="card hero">
+          <div>
+            <p class="eyebrow">Disease Profile</p>
+            <h2>${escapeHtml(disease.disease_name || "")}</h2>
+            <div class="hero-sub">${escapeHtml(disease.mondo_id || "NO-MONDO")}</div>
+          </div>
+          <div class="hero-tags">
+            ${statusChip(disease.bucket)}
+            <span class="tag">final: ${disease.has_final ? "yes" : "no"}</span>
+            <span class="tag">geo: ${disease.has_structured_geo ? "yes" : "no"}</span>
+            <span class="tag">mapping: ${escapeHtml(disease.mapping_method || "none")}</span>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Key Metrics</h3>
+          <div class="metric-grid">
+            <div class="metric">
+              <div class="metric-label">Overall Score</div>
+              <div class="metric-value">${overallDisplay}</div>
+              <div class="metric-note">0 - 10 priority scale</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Confidence</div>
+              <div class="metric-value">${escapeHtml(confidenceDisplay)}</div>
+              <div class="metric-note">overall score reliability</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Geo Entries</div>
+              <div class="metric-value">${geoEntryCount}</div>
+              <div class="metric-note">structured prevalence records</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Evidence Items</div>
+              <div class="metric-value">${evidenceCount}</div>
+              <div class="metric-note">linked to scoring pipeline</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Priority Signals</h3>
+          ${scoreSection}
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Global Distribution</h3>
+          ${geoEntries.length ? `
+            <div class="geo-layout">
+              <div class="map-wrap"><div id="geoMap"></div></div>
+              <div class="info-stack">
+                ${renderKv("Geo Records", geoSummary.entry_count || 0, "0")}
+                ${renderKv("Unique Geographies", geoSummary.unique_geography_count || 0, "0")}
+                ${renderKv("Matched ORPHA", matchedOrphaCodes.join(", ") || "N/A")}
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Top Geography</th><th>Records</th></tr></thead>
+                    <tbody>${topGeoRows || '<tr><td colspan="2" class="muted">No records</td></tr>'}</tbody>
+                  </table>
+                </div>
+                <details>
+                  <summary>Region breakdown</summary>
+                  <div class="table-wrap" style="margin-top:8px;">
+                    <table>
+                      <thead><tr><th>Region</th><th>Records</th></tr></thead>
+                      <tbody>${regionRows || '<tr><td colspan="2" class="muted">No region-level records</td></tr>'}</tbody>
+                    </table>
+                  </div>
+                </details>
+              </div>
+            </div>
+            <details style="margin-top:10px;">
+              <summary>Raw prevalence entries (top 80)</summary>
+              <div class="table-wrap" style="margin-top:8px; max-height:340px;">
+                <table>
+                  <thead><tr><th>Geo</th><th>Type</th><th>Class</th><th>Value</th></tr></thead>
+                  <tbody>
+                    ${geoEntries.slice(0, 80).map(e => `
+                      <tr>
+                        <td>${escapeHtml(e.geography || "")}</td>
+                        <td>${escapeHtml(e.prevalence_type || "")}</td>
+                        <td>${escapeHtml(e.prevalence_class || "")}</td>
+                        <td>${e.val_moy == null ? "" : e.val_moy}</td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          ` : `<div class="empty">No structured global distribution matched from Orphadata for this disease.</div>`}
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Clinical Snapshot</h3>
+          ${finalData ? `
+            <div class="grid-2">
+              <div>
+                ${renderKv("Orphanet", identifiers.orphanet || "")}
+                ${renderKv("Synonyms", (identifiers.synonyms || []).join("; ") || "")}
+                ${renderKv("Gene Symbol", mp.gene_symbol || "")}
+                ${renderKv("Transcript", mp.transcript || "")}
+                ${renderKv("Genomic Locus", mp.genomic_locus || "")}
+                ${renderKv("Mutation Info", mp.mutation_info || "")}
+              </div>
+              <div>
+                ${renderKv("Therapeutic Goal", therapeuticGoal || "")}
+                ${renderKv("Epidemiology", cl.epidemiology || "")}
+                ${renderKv("Current Therapy", cl.standard_of_care || "")}
+                ${renderKv("Pipeline", cl.pipeline_progress || "")}
+              </div>
+            </div>
+            <details style="margin-top:10px;">
+              <summary>Sequence details</summary>
+              <div style="margin-top:8px;">
+                <div class="k muted" style="font-weight:600; font-size:12px;">Wild Type Sequence</div>
+                <div class="mono-seq">${safeValue(seq.wild_type_sequence || "", "No sequence")}</div>
+                <div class="k muted" style="font-weight:600; font-size:12px; margin-top:10px;">Mutant Sequence</div>
+                <div class="mono-seq">${safeValue(seq.mutant_sequence || "", "No sequence")}</div>
+                <div class="k muted" style="font-weight:600; font-size:12px; margin-top:10px;">Edited Sequence</div>
+                <div class="mono-seq">${safeValue(seq.intended_edited_sequence || "", "No sequence")}</div>
+              </div>
+            </details>
+          ` : `<div class="empty">No final.json result yet for this disease.</div>`}
+        </section>
+
+        <section class="card">
+          <h3 class="section-title">Evidence Library</h3>
+          ${allEvidence.length ? `
+            <div class="source-tags">${sourceTags}</div>
+            <div class="table-wrap" style="max-height:360px;">
+              <table>
+                <thead><tr><th>ID</th><th>Source</th><th>Content</th></tr></thead>
+                <tbody>${evidenceTableRows}</tbody>
+              </table>
+            </div>
+          ` : `<div class="empty">No evidence indexed for this disease.</div>`}
+        </section>
+      `;
+
+      if (geoEntries.length) {
+        renderGeoMap(geoSummary);
+      }
+    }
+
+    document.getElementById("searchInput").addEventListener("input", applyFilters);
+    document.getElementById("statusFilter").addEventListener("change", applyFilters);
+    document.getElementById("sortBy").addEventListener("change", applyFilters);
+
+    document.getElementById("prevBtn").addEventListener("click", () => {
+      if (state.page > 1) {
+        state.page -= 1;
+        renderList();
+      }
+    });
+
+    document.getElementById("nextBtn").addEventListener("click", () => {
+      const totalPages = Math.max(1, Math.ceil(state.filtered.length / PAGE_SIZE));
+      if (state.page < totalPages) {
+        state.page += 1;
+        renderList();
+      }
+    });
+
+    loadData();
+  </script>
+</body>
+</html>

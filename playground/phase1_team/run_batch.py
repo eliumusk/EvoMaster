@@ -56,7 +56,7 @@ def run_single_disease(disease_name: str, output_dir: Path) -> dict:
             cmd,
             capture_output=True,
             text=True,
-            timeout=600,  # 10分钟超时
+            timeout=6000,  # 10分钟超时
             cwd=Path(__file__).parent.parent.parent
         )
         elapsed = time.time() - start_time

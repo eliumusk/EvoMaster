@@ -8,7 +8,7 @@ web.jsonl（监管与市场情报）
 paper.jsonl（临床和科学证据）
 biomni.jsonl（分子与基因组基础设施）
 
-2. 核心评分框架（标准）
+2. 核心评分框架
 从三个方面评估该遗传疾病。每个方面均根据以下加权子维度进行评分，满分为 10 分：
 A. 紧迫性（权重：30%）
 U1：未满足的需求（40%）： 10：无治疗/致命；7.5：高负担（终身静脉注射）；5：效果有限；2.5：可及性差；0：存在有效/可及的标准治疗。
@@ -32,9 +32,9 @@ F5：治愈潜力（20%）： * 10：完全永久性基因组修复（治愈）�
 0：无治愈潜力。
 计算： Feasibility_Score = Σ(Fn / Max_Fn * Sub_Weight)
 
-3. 严格的JSON输出要求：AgentOutput
+3. 严格遵循以下 AgentOutput JSON 输出要求：
 将所有数据综合起来output/final.json。确保每个分数都映射到一个evidence_id。
-必需的架构：
+必需的架构,不允许修改字段名：
 JSON
 {
   "disease": "Standardized Name",

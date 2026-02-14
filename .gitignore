@@ -155,7 +155,6 @@ instructions/
 analysis/bug_analysis
 
 run_*/
-results/
 node_vectorstore*/
 grading_*.py
 run_ori_4090_batch.sh
@@ -168,6 +167,6 @@ runs/
 /.env
 
 data
-results
+results/phase1_batch/
 archive
 *.csv
