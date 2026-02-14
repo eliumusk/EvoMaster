@@ -168,3 +168,6 @@ runs/
 /.env
 
 data
+results
+archive
+*.csv

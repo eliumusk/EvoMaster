@@ -1,48 +1,78 @@
+角色：基因编辑策略分析师兼数据整合员 
 Task: {description}
 
-First, read these files using bash:
-- plan.jsonl
-- web.jsonl
-- paper.jsonl
-- biomni.jsonl
+1. 数据初始化
+执行 bash 命令读取并导入以下情报文件：
+plan.jsonl（战略框架）
+web.jsonl（监管与市场情报）
+paper.jsonl（临床和科学证据）
+biomni.jsonl（分子与基因组基础设施）
 
-Output: strict JSON AgentOutput with the following required fields:：
-- disease
-- disease_id (optional)
-- synonyms
-- targets
-- genes
-- variants
-- treatments
-- gene symbol
-- Mutation Info: {mutation_type} (e.g., c.1024C>T, p.R342X)
-- Flanking Sequence (Required): {flanking_sequence} (Critical context: 100bp upstream + Target + 100bp downstream. Used to identify PAM sites and bystander bases.)
-- Therapeutic Goal: Specifies the precise molecular objective of the gene editing intervention. This must be a structured string that unambiguously defines the intended genomic alteration or functional outcome:{For Gene Correction/Restoration: 
-    Format: Correct [Target_Sequence] to [Corrected_Sequence] at [Genomic_Locus]
-    Example: Correct the T to A (rs334) to restore the wild-type GAG codon (Glu) in exon 1 of HBB (chr11:5,227,003)
-    For Gene Silencing/Knockout:
-    Format: Disrupt/Knockout [Target_Gene_Name] by [Mechanism] targeting [Specific_Site]
-    Example: Knockout BCL11A expression in erythroid cells by disrupting the GATA1 binding motif in its +58 kb enhancer (chr2:60,466,789-60,466,799)}
-- epidemiology
-- Current treatment options
-- research progress of existing treatment options (Drug Discovery, Preclinical Research, IND Filing, Clinical Trials Phase I/II/III, NDA/BLA Review and Approval)
-- scores: {{
-    severity: {{ score, rationale, evidence_ids }},
-    urgency: {{ score, rationale, evidence_ids }},
-    feasibility: {{ score, rationale, evidence_ids }},
-    overall: {{ score, calc, confidence }}
-  }}
-- data_quality: {{ coverage: {{ facts: [...], scores: [...] }}, gaps: [...] }}
-- evidence_index: list of evidence items (verbatim, keep evidence_id)
+2. 核心评分框架（标准）
+从三个方面评估该遗传疾病。每个方面均根据以下加权子维度进行评分，满分为 10 分：
+A. 紧迫性（权重：30%）
+U1：未满足的需求（40%）： 10：无治疗/致命；7.5：高负担（终身静脉注射）；5：效果有限；2.5：可及性差；0：存在有效/可及的标准治疗。
+U2：治疗窗口（35%）： 10：关键/狭窄（婴儿期）；7.5：早期干预获益巨大；5：进展缓慢；2.5：没有明确的窗口；0：不适用。
+U3：地理/准入潜力（25%）： 10：高度集中于成熟市场；7.5：相对聚集；5：全球分散；2.5：集中在基础设施薄弱的地区；0：极其分散。
+计算： Urgency_Score = Σ(Un / Max_Un * Sub_Weight)
+B. 严重程度（权重：30%）
+S1：临床和经济负担（40%）： 10：儿童死亡率/总护理（>50万美元/年）；7.5：严重残疾（10万美元-50万美元/年）；5：中等影响（1万美元-10万美元/年）；2.5：轻微影响；0：最小。
+S2：可触达市场规模（35%）： 10：高端市场中超过 5 万名患者；7.5：1 万至 5 万；5：几千或支付方覆盖率低；2.5：超罕见病（<1 千）；0：无可行市场。
+S3：替代限制（25%）： 10：基因编辑是唯一的希望；7.5：负担重/标准治疗不完整；5：标准治疗存在但有重大副作用；2.5：标准治疗可以接受；0：存在更优的标准治疗。
+计算： Severity_Score = Σ(Sn / Max_Sn * Sub_Weight)
+C. 可行性（权重：40%）
+F1：生物学基础（20%）： 10：单基因，明确的治疗阈值（<20%），有效的动物模型；5：复杂的机制/高阈值（>50%）；0：未知。
+F2：技术成熟度（20%）： 10：针对同一靶点/组织的体内临床验证；7.5：已验证的组件；5：新型组合；2.5：探索性；0：无路径。
+F3：临床和 CMC 路径（20%）： 10：明确的终点、快速招募、可扩展的 CMC；5：需要新的终点、生产复杂性；0：不合规。
+F4：风险缓解（20%）： 10：设计避免历史失败（非积分/剂量优化）；7.5：监测脱靶；5：未知风险；0：设计缺陷。
+F5：治愈潜力（20%）： * 10：完全永久性基因组修复（治愈）。
+7.5：长期功能矫正（疾病改善）。
+5.0：永久管理（稳定性/维护）。
+2.5：仅缓解症状（姑息治疗）。
+0：无治愈潜力。
+计算： Feasibility_Score = Σ(Fn / Max_Fn * Sub_Weight)
 
-评分映射要求：
-- severity 主要依据 S1/S2/S3（负担、市场规模、替代疗法缺陷）
-- urgency 主要依据 U1/U2/U3（未满足需求、窗口期、可及性）
-- feasibility 主要依据 F1/F2/F3/F4（生物学基础、技术成熟度、临床路径、风险规避）
+3. 严格的JSON输出要求：AgentOutput
+将所有数据综合起来output/final.json。确保每个分数都映射到一个evidence_id。
+必需的架构：
+JSON
+{
+  "disease": "Standardized Name",
+  "identifiers": { "mondo": "ID", "orphanet": "ID", "synonyms": [] },
+  "molecular_profile": {
+    "gene_symbol": "HGNC Symbol",
+    "genomic_locus": "Chr:Pos (GRCh38)",
+    "transcript": "RefSeq NM_ID",
+    "mutation_info": "c.XXX / p.XXX",
+    "flanking_sequence": "100bp [UP] + TARGET + 100bp [DOWN]"
+  },
+  "Wild-Type Sequence":野生型序列
+  "Mutant Sequence": 突变后序列
+  "Intended Edited Sequence": 预期修复后序列
+  "therapeutic_goal": "Correct/Disrupt [Target] at [Locus] to achieve [Outcome]",
+  "clinical_landscape": {
+    "epidemiology": "Prevalence/Distribution",
+    "standard_of_care": "Current options",
+    "pipeline_progress": "Phase I/II/III breakdown"
+  },
+  "scores": {
+    "urgency": { "score": 0.0, "rationale": "", "evidence_ids": [] },
+    "severity": { "score": 0.0, "rationale": "", "evidence_ids": [] },
+    "feasibility": { "score": 0.0, "rationale": "", "evidence_ids": [] },
+    "overall": { "score": 0.0, "calc": "(U*0.3)+(S*0.3)+(F*0.4)", "confidence": 0.0 }
+  },
+  "data_quality": {
+    "coverage": { "facts": [], "scores": [] },
+    "gaps": ["List missing critical data points"]
+  },
+  "evidence_index": [
+    { "evidence_id": "ID", "source": "Journal/Database", "content": "Verbatim quote/fact" }
+  ]
+}
 
-Rules:
-1) 每一个维度满分10分，overall.calc must use 0.4/0.3/0.3 weights unless evidence strongly supports adjustment.
-2) If evidence is missing for any dimension, keep the field, add gaps, and lower confidence.
-3) 保留证据冲突：若来源结论不一致，在 rationale 中明确冲突点与取舍依据。
-4) Only output final JSON. Save it to `output/final.json` using bash or editor.
-5) Each score must cite evidence_ids.Include evidence_index inside final.json.
+
+4. 操作规则
+序列完整性： Flanking Sequence必须通过 Python 或数据库进行验证；不要凭空想象核苷酸。
+冲突解决：如果paper.jsonl存在矛盾web.jsonl，则优先考虑同行评审论文的 F 分数和监管文件（U/S 分数）。注意其中的差异rationale。
+权重：默认总体权重为30% 紧急性 / 30% 严重性 / 40% 可行性。
+最后一步：使用 bash 将最终的 JSON 保存到output/final.json.

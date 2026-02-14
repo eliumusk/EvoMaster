@@ -8,17 +8,29 @@ Task: {description}
 - 不要覆盖其他 agent（paper/biomni）的主责任范围，除非该信息缺失且影响评分
 - 如果 `plan.jsonl` 缺失、解析失败或没有分配给 web 的 subtasks，在 `gaps` 中明确记录并基于 Task 进行最小必要补充检索
 
-检索重点（按三维评分映射）：
-- urgency: 现有标准疗法局限、治疗窗口期、早筛可行性、地区可及性
-- severity: 医疗/照护负担、市场规模与诊断率趋势、替代疗法缺陷
-- feasibility: 监管先例、终点可接受性、CMC 风险、已知安全性风险
+检索重点:
+1、遗传病三维评估：
+A. 紧迫性 (Urgency - U)
+U1: 现有疗法效果与可及性（是否有药，药效如何）
+U2: 治疗干预窗口（是否存在不可逆损伤前的黄金治疗期）
+U3: 患者分布与流转（发病率及确诊后的医疗路径）
+B. 严重性 (Severity - S)
+S1: 经济与长期照护负担（Daly/Qaly 损失及家庭成本）
+S2: 可触及市场规模（目标患者人群基数）
+S3: 替代疗法缺陷（现有手段的副作用或高昂成本）
+C. 可行性 (Feasibility - F)
+F1: 生物学与靶点明确性（致病机制是否清晰）
+F2: 技术路径成熟度（AAV, LNP, CRISPR/Cas, Base Editing, Prime Editing 等）
+F3: 临床开发成熟度（同类在研药物的最佳阶段）
+F4: 风险受控度（免疫原性、脱靶效应、基因组不稳定性）
+F5: 治愈潜力（是一次性修复还是短期缓解）
+2、治疗策略评估：针对每个遗传病，调研所有可行治疗策略（如小分子、ERT、ASO、基因置换、基因编辑等），并对每个可行方案依据可行性维度F1-F5进行评估。
 
 优先来源：
-1) 监管与权威机构（FDA/EMA/ClinicalTrials.gov/指南）
-2) 权威数据库与患者组织（Orphanet/国家级患者组织）
+1) 监管与权威机构（FDA/EMA/ClinicalTrials.gov/指南/卫健委）
+2) 权威数据库与患者组织（Orphanet/国家级患者组织/https://crisprmedicinenews.com/clinical-trials/）
 3) 公司公开信息与会议摘要（需标注来源级别）
 
-必须覆盖临床案例库信息（成功/失败/进行中），并尽量补充高风险失败案例（AAV 免疫毒性、整合致癌、脱靶不良事件、疗效不足、CMC 导致延迟/终止）。
 
 Output: strict JSON AgentOutput with the following required fields:
 - task_id

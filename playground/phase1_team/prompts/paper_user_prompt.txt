@@ -2,19 +2,30 @@ Task: {description}
 
 仅使用 MCP 工具（jina_*）检索综述、临床试验和权威论文，迭代优化 query 直到覆盖关键证据。
 
-
 先用 bash 读取 `plan.jsonl`，只执行其中 `assignee == "paper"` 的 subtasks：
 - 合并这些 subtasks 的 `goal/scope/queries` 作为你的文献检索边界
 - 优先执行 subtasks 里给出的 queries，再做同义改写扩展
 - 不要覆盖其他 agent（web/biomni）的主责任范围，除非该信息缺失且影响评分
 - 如果 `plan.jsonl` 缺失、解析失败或没有分配给 paper 的 subtasks，在 `gaps` 中明确记录并基于 Task 进行最小必要补充检索
 
-检索重点（按三维评分映射）：
-- urgency: 疾病进展速度、窗口期、早期干预与晚期干预疗效差异
-- severity: 疾病负担、替代疗法有效率/中断率/副作用
-- feasibility: 基因型-表型证据、动物模型外推性、最小矫正阈值、递送系统与编辑工具临床经验、监管终点先例
+检索重点:
+1、遗传病三维评估：
+A. 紧迫性 (Urgency - U)
+U1: 现有疗法效果与可及性（是否有药，药效如何）
+U2: 治疗干预窗口（是否存在不可逆损伤前的黄金治疗期）
+U3: 患者分布与流转（发病率及确诊后的医疗路径）
+B. 严重性 (Severity - S)
+S1: 经济与长期照护负担（Daly/Qaly 损失及家庭成本）
+S2: 可触及市场规模（目标患者人群基数）
+S3: 替代疗法缺陷（现有手段的副作用或高昂成本）
+C. 可行性 (Feasibility - F)
+F1: 生物学与靶点明确性（致病机制是否清晰）
+F2: 技术路径成熟度（AAV, LNP, CRISPR/Cas, Base Editing, Prime Editing 等）
+F3: 临床开发成熟度（同类在研药物的最佳阶段）
+F4: 风险受控度（免疫原性、脱靶效应、基因组不稳定性）
+F5: 治愈潜力（是一次性修复还是短期缓解）
+2、治疗策略评估：针对每个遗传病，调研所有可行治疗策略（如小分子、ERT、ASO、基因置换、基因编辑等），并对每个可行方案依据可行性维度F1-F5进行打分。
 
-必须纳入临床案例库证据（成功/失败/进行中），并尽量覆盖失败机制分析：免疫原性、脱靶风险、表达不足、CMC 问题。
 
 Output: strict JSON AgentOutput with the following required fields:
 - task_id
@@ -44,8 +55,10 @@ Rules:
 1) evidence_count must be >= 8.
 2) covers at least 3 fact categories.
 3) covers at least 2 score dimensions (target all 3).
-4) 优先近 5 年高质量证据；关键历史先例可追溯到 10 年。
-5) `summary` 需简要说明已执行的 paper subtasks（来自 plan）与未覆盖项。
-6) If coverage is insufficient, state gaps clearly and continue searching.
+4) 优先筛选最近 5 年内的高质量高影响因子文献；关键历史先例可追溯到 10 年。
+5) 顶级期刊优先 (Tier-1 Journals): 在执行查询时，优先检索并展示发表在以下期刊及其子刊的文献：Nature, Science, Cell, NEJM, Lancet, JAMA, Nature Genetics, Nature Biotechnology, Molecular Therapy,或领域内核心期刊（如 Blood, Circulation, Neurology）。
+6) 优先选择高被引文章，以确保证据的权威性。
+7) `summary` 需简要说明已执行的 paper subtasks（来自 plan）与未覆盖项。
+8) If coverage is insufficient, state gaps clearly and continue searching.
 
 Save JSON to `paper.jsonl` (relative workspace) using bash or editor.

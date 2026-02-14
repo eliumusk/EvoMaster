@@ -3,24 +3,12 @@
 llm:
   openai:
     provider: "openai"
-    model: "zhipu/GLM-4.6"
-    api_key: "u0rgjezq53e5tv01000dg95v0yqn2eecv02b7z3r"
-    base_url: "https://api.gpugeek.com/v1"
+    model: "${GPT_CHAT_MODEL}"
+    api_key: "${OPENAI_API_KEY}"
+    base_url: "${GPT_BASE_URL}"
     temperature: 0.7
     max_tokens: 16384
     timeout: 60
-    max_retries: 3
-    retry_delay: 1.0
-
-  # Anthropic (Claude) 配置
-  anthropic:
-    provider: "anthropic"
-    model: "Vendor2/Claude-4.6-opus"
-    api_key: "u0rgjezq53e5tv01000dg95v0yqn2eecv02b7z3r"
-    base_url: "https://api.gpugeek.com"
-    temperature: 0.7
-    max_tokens: 4096
-    timeout: 300
     max_retries: 3
     retry_delay: 1.0
 
@@ -43,7 +31,7 @@ agents:
 
   web:
     llm: "openai"
-    max_turns: 30
+    max_turns: 40
     enable_tools: true
     parallel_mcp_tools: true
     max_parallel_mcp_tools: 4
@@ -57,7 +45,7 @@ agents:
 
   paper:
     llm: "openai"
-    max_turns: 30
+    max_turns: 40
     enable_tools: true
     enable_skills: true
     skills_include: ["biorxiv-database", "pubmed-database","openalex-database"]
@@ -135,6 +123,26 @@ session:
     env_vars: {}
     auto_remove: false
     timeout: 300
+
+env:
+  cluster:
+    debug_pool:
+      type: "cpu"
+      max_concurrent: 1
+    train_pool:
+      type: "cpu"
+      max_concurrent: 1
+
+  docker:
+    base_image: "python:3.11-slim"
+    registry: "docker.io"
+    pull_policy: "if_not_present"
+
+  scheduler:
+    type: "local"
+    queue_timeout: 300
+    retry_failed: false
+    max_retries: 1
 
 llm_output:
   show_in_console: true

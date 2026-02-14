@@ -230,11 +230,12 @@ class SkillRegistry:
     - 提供 meta_info 供 Agent 选择
     """
 
-    def __init__(self, skills_root: Path):
+    def __init__(self, skills_root: Path, auto_load: bool = True):
         """初始化 SkillRegistry
 
         Args:
             skills_root: skills 根目录（包含 knowledge/ 和 operator/ 子目录）
+            auto_load: 是否在初始化时自动加载所有 skills
         """
         self.skills_root = skills_root
         self.logger = logging.getLogger(self.__class__.__name__)
@@ -243,8 +244,9 @@ class SkillRegistry:
         self._knowledge_skills: dict[str, KnowledgeSkill] = {}
         self._operator_skills: dict[str, OperatorSkill] = {}
 
-        # 自动加载 skills
-        self._load_skills()
+        # 自动加载 skills（默认开启，便于兼容旧行为）
+        if auto_load:
+            self._load_skills()
 
     def _load_skills(self) -> None:
         """自动加载所有 skills"""
@@ -320,6 +322,44 @@ class SkillRegistry:
             lines.append("")
 
         return "\n".join(lines)
+
+    def create_filtered(self, include: set[str] | None = None, exclude: set[str] | None = None) -> "SkillRegistry":
+        """创建过滤后的 SkillRegistry
+
+        Args:
+            include: 只包含的 skill 名称集合（None 表示包含所有）
+            exclude: 排除的 skill 名称集合
+
+        Returns:
+            新的过滤后的 SkillRegistry 实例
+        """
+        include_set = None if include is None else set(include)
+        exclude_set = set() if exclude is None else set(exclude)
+
+        # 关键点：不能重新自动加载全部 skills，否则会覆盖过滤语义
+        filtered_registry = SkillRegistry(self.skills_root, auto_load=False)
+
+        # 过滤 knowledge skills
+        for name, skill in self._knowledge_skills.items():
+            if include_set is not None and name not in include_set:
+                continue
+            if name in exclude_set:
+                continue
+            filtered_registry._knowledge_skills[name] = skill
+
+        # 过滤 operator skills
+        for name, skill in self._operator_skills.items():
+            if include_set is not None and name not in include_set:
+                continue
+            if name in exclude_set:
+                continue
+            filtered_registry._operator_skills[name] = skill
+
+        self.logger.info(
+            f"Created filtered registry: {len(filtered_registry._knowledge_skills)} knowledge, "
+            f"{len(filtered_registry._operator_skills)} operator skills"
+        )
+        return filtered_registry
 
     def search_skills(self, query: str) -> list[BaseSkill]:
         """搜索 skills

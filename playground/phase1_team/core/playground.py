@@ -32,7 +32,7 @@ class Phase1Playground(BasePlayground):
 
     def __init__(self, config_dir: Path | None = None, config_path: Path | None = None):
         if config_path is None and config_dir is None:
-            config_dir = Path(__file__).parent.parent.parent.parent / "configs" / "agent" / "phase1_team"
+            config_dir = Path(__file__).parent.parent.parent.parent / "configs" / "phase1_team"
         super().__init__(config_dir=config_dir, config_path=config_path)
         self.logger = logging.getLogger(self.__class__.__name__)
         self.planner_agent = None
@@ -69,7 +69,8 @@ class Phase1Playground(BasePlayground):
         include_raw = agent_cfg.get("skills_include")
         exclude_raw = agent_cfg.get("skills_exclude")
 
-        include = None if not include_raw else set(include_raw)
+        # None 表示不过滤；空列表 [] 表示显式不包含任何 skill
+        include = None if include_raw is None else set(include_raw)
         exclude = set(exclude_raw) if exclude_raw else set()
 
         invalid_names = set()
@@ -114,7 +115,11 @@ class Phase1Playground(BasePlayground):
         system_prompt_file = agent_config.get("system_prompt_file")
         user_prompt_file = agent_config.get("user_prompt_file")
 
-        playground_base = Path(str(self.config_dir).replace("configs/agent", "playground"))
+        config_str = str(self.config_dir)
+        if "/configs/" in config_str:
+            playground_base = Path(config_str.replace("/configs/", "/playground/"))
+        else:
+            playground_base = Path(config_str).parent / "playground"
         if system_prompt_file:
             prompt_path = Path(system_prompt_file)
             if not prompt_path.is_absolute():
