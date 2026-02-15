@@ -17,7 +17,7 @@ llm:
 agents:
   planner:
     llm: "openai"
-    max_turns: 10
+    max_turns: 50
     enable_tools: true
     parallel_mcp_tools: false
     max_parallel_mcp_tools: 2
@@ -61,12 +61,12 @@ agents:
 
   biomni:
     llm: "openai"
-    max_turns: 40
+    max_turns: 70
     enable_tools: true
     enable_skills: true
     # Optional per-agent skill filtering (exact skill names from SKILL.md)
     # skills_include: ["gene-database", "clinvar-database", "ensembl-database"]
-    skills_exclude: ["biorxiv-database", "pubmed-database","openalex-database"]
+    skills_exclude: ["biorxiv-database", "pubmed-database","openalex-database","pdf","rag"]
     parallel_mcp_tools: false
     max_parallel_mcp_tools: 4
     context:

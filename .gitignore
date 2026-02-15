@@ -167,6 +167,6 @@ runs/
 /.env
 
 data
-results/phase1_batch/
+results/phase1_batch*
 archive
 *.csv

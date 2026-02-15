@@ -48,7 +48,7 @@ Supports rules:
   (Do NOT put numeric scores here.)
 
 Rules:
-1) 禁止使用模型内部知识推测或编造序列，必须通过 biomni 检索真实数据库条目，或编写 Python 代码（如使用 Biopython）进行精确处理，以确保核苷酸/氨基酸层面的绝对准确。
+1) 禁止使用模型内部知识推测或编造序列，必须通过 skills 检索真实数据库条目，或编写 Python 代码（如使用 Biopython）进行精确处理，以确保核苷酸/氨基酸层面的绝对准确。
 2) evidence_count should be >= 6.
 3) covers at least 3 fact categories.
 4) covers at least 2 score dimensions (target all 3).
@@ -57,12 +57,8 @@ Rules:
 7) If coverage is insufficient, state gaps clearly and continue searching.
 8) If you cannot reach rule (1) before turn limit, still submit a valid best-effort JSON (do not loop indefinitely).
 9) 至少 1 条 evidence 的 snippet 必须以可复制的结构化文本同时包含：hgvs_c/hgvs_p、reference transcript（含版本号，如 NM_）、genomic_locus（标注 hg38/hg19）、flanking sequence（100+target+100）。
-10) 若连续两轮检索未获得新增高价值证据（或遇到工具错误阻碍），立即整理现有证据并提交。
+10) 若连续两轮检索未获得新增高价值证据（或频繁遇到脚本/网络错误阻碍），立即整理现有证据并提交。
 Save JSON to `biomni.jsonl` (relative workspace) using bash or editor.
 
-终止与收尾：
-- 满足以下任一条件立即停止搜索、保存 biomni.jsonl 并调用 finish：
-  - evidence_count ≥ 6 且覆盖 ≥3 facts 与 ≥2 scores
-  - 连续两轮检索没有新增高价值证据
-  - 频繁遇到脚本/网络错误阻碍
-- 执行提示：使用现有脚本时，输出参数选用 '--output json'，文件保存用重定向 '>'；避免反复列目录或阅读 SKILL.md；直接运行必要查询并记录结果。
+
+- 执行提示：使用现有脚本时，避免反复列目录或阅读 SKILL.md；直接运行必要查询并记录结果。
