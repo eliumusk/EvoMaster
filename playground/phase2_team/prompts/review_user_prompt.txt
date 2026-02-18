@@ -1,0 +1,39 @@
+Task: 审查基因编辑治疗策略
+
+1. 数据初始化
+执行 bash 命令读取并导入以下情报文件：
+- phase1 收集的疾病信息：output/final.json（从 phase1_team workspace 读取）
+- Strategy Designer 生成的策略：strategy_output.json
+
+2. 审查任务
+请对 Strategy Designer 生成的策略进行以下四个维度的审查：
+
+A. 序列生物学语法检查
+- 验证 sgRNA 序列的合法性
+- 检查 PAM 位点识别是否正确
+- 评估是否有二级结构问题
+- 验证 flanking sequence 的一致性
+
+B. 疾病机理一致性检查
+- 验证策略是否针对致病突变
+- 检查治疗目标是否合理
+- 评估功能恢复可能性
+
+C. 脱靶风险评估
+- 搜索潜在脱靶位点
+- 评估脱靶风险等级
+- 检查安全港位点
+
+D. 药物可制造性评估
+- 验证递送载体选择
+- 检查载体大小限制
+- 评估临床转化路径
+
+3. 输出要求
+将审查结果保存到 output/review.json，格式如下：
+{
+  "review_status": "PASS / CONDITIONAL_PASS / REJECT",
+  "review_details": {...},
+  "overall_assessment": "...",
+  "confidence_score": 0.0-10.0
+}

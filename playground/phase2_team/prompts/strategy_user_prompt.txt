@@ -1,0 +1,172 @@
+Task: {description}
+
+1. 数据初始化
+执行 bash 命令读取并导入 phase1 收集的疾病情报文件：
+- phase1 output: ../phase1_team/workspace/output/final.json
+
+2. 核心任务
+根据以下信息设计基因编辑治疗策略：
+
+Input Data (从 phase1 读取):
+- Gene Symbol: {gene_symbol}
+- Mutation Info: {mutation_type}
+- Flanking Sequence: {flanking_sequence}
+- Therapeutic Goal: {goal}
+- Target Tissue: {tissue}
+- Recent Scientific Breakthroughs: {recent_scientific_breakthroughs}
+
+3. 决策逻辑
+请按照 system prompt 中定义的决策逻辑进行分析：
+
+Step 1: 分析治疗目标 (Gene Silencing/Knockout vs Gene Correction/Restoration)
+Step 2: 分析突变类型 (Transition, Transversion, Indels, Nonsense 等)
+Step 3: 评估递送可行性 (Liver/CNS/Ex Vivo 等)
+Step 4: 风险评估 (脱靶、递送复杂度、免疫原性)
+
+4. 输出要求
+将策略保存到 strategy_output.json，格式如下（请将下方JSON作为模板参考，根据实际情况输出真正的JSON）：
+
+{
+  "gene_editing_strategy_design": {
+    "disease": "Hutchinson-Gilford Progeria Syndrome",
+    "target_gene": "LMNA",
+    "primary_strategy": "使用ABE8e-nSpCas9进行腺嘌呤碱基编辑纠正点突变",
+    "summary": "纠正LMNA基因c.1824C>T(p.G608G)突变，恢复正常Lamin A蛋白表达"
+  },
+  "effector_system": {
+    "effector_base": "ABE8e-nSpCas9",
+    "specific_variant": "ABE8e高活性变体 + nSpCas9切口酶",
+    "pam_requirement": "NGG (位于靶序列3'端下游)",
+    "editing_window": "protospacer位置4-8 (最优窗口位置5-7)",
+    "size_considerations": {
+      "total_aa": "约1600aa",
+      "aav_packaging": "需双AAV或单AAV包装优化",
+      "size_reduction_required": true,
+      "reduction_strategy": "使用分裂内含肽或较小Cas变体"
+    }
+  },
+  "sgRNA_specifications": {
+    "target_mutation": "LMNA c.1824C>T (p.G608G)",
+    "genomic_coordinates": "chr1:156,084,489 (GRCh38)",
+    "reference_transcript": "NM_170707.4",
+    "spacer_sequence": "GCTACCGGACTTAGCAGCTA",
+    "pam_sequence": "CGG",
+    "target_base_position": "protospacer位置6",
+    "window_coverage": "完全覆盖 (位置4-8覆盖目标位点)"
+  },
+  // 以下 bystander_activity 部分仅在采用碱基编辑(ABE/CBE)策略时才需要填写，其他编辑策略请删除此字段
+  "bystander_activity": {
+    "primary_target": {
+      "position": "protospacer位置6",
+      "nucleotide": "A (目标编辑为G)",
+      "hgvs_correction": "c.1824C>T correction"
+    },
+    "potential_bystander_sites": [
+      {
+        "position": "protospacer位置5",
+        "nucleotide": "A",
+        "editing_probability": "65%",
+        "clinical_impact": "同义突变 (不影响氨基酸)",
+        "risk_level": "低"
+      }
+    ],
+    "overall_risk": "低",
+    "window_engineering_needed": false
+  },
+  "expected_outcome": {
+    "wild_type_seq": "GCTACCGGACTTAGCAGCTA",
+    "mutant_seq": "GCTACCGGACTTAGCAGCTA",
+    "intended_edited_seq": "GCTACCGGACTTAGCAGCTA (A6→G编辑后)",
+    "bystander_bases": ["A5"]
+  },
+  "delivery_strategy": {
+    "delivery_vehicle": "双AAV9分裂内含肽系统",
+    "rationale": "AAV9具有广泛组织趋向性，双系统避免大小限制",
+    "tissue_tropism": ["血管平滑肌细胞", "成纤维细胞"],
+    "suggested_dose": "1×10^14 vg/kg"
+  },
+  "therapeutic_threshold": {
+    "minimum_editing_efficiency": "20%",
+    "rationale": "动物模型中>20%等位基因纠正可显著改善表型",
+    "current_technology_limit": "LNP 30-50%, AAV 20-40%",
+    "threshold_achievable": true
+  },
+  "chemical_modifications": {
+    "sgRNA_mods": "全部嘧啶核苷酸2'-OMe修饰 + 两端各3个硫代磷酸键",
+    "mRNA_mods": "N1-甲基假尿苷全替换 + CleanCap加帽 + 120nt polyA尾"
+    "rationale": "增强核酸酶稳定性，降低免疫原性，提高编辑效率"
+  },
+  "evolution_requirements": {
+    "is_evolution_required": true,
+    "requirements": {
+      "pam_engineering": "否",
+      "window_engineering": "否",
+      "size_reduction": "是"
+    },
+    "size_reduction_strategy": "使用分裂内含肽系统或更小Cas变体(如SaCas9)"
+  },
+  "validation_plan": {
+    "in_vitro_validation": [
+      "HEK293T细胞中验证编辑效率和特异性",
+      "患者iPSC来源的血管平滑肌细胞中验证功能恢复",
+      "全基因组脱靶分析(使用CIRCLE-seq)"
+    ],
+    "in_vivo_validation": [
+      "Lmna G609G点突变小鼠模型(对应人类G608G)中评估疗效",
+      "单次静脉给药后监测血管僵硬指数(主要终点)",
+      "长期随访(12个月)评估生存期延长与安全性"
+    ],
+    "key_metrics": {
+      "primary_efficacy_endpoint": "血管僵硬指数降低≥30%",
+      "secondary_endpoints": ["生存期延长", "体重增长率", "心血管组织病理学改善"],
+      "safety_endpoints": ["肝肾功能", "AAV载体分布", "抗药物抗体"]
+    }
+  },
+  "risk_assessment": {
+    "safety_risks": [
+      {
+        "risk": "AAV预存免疫导致疗效降低或毒性",
+        "level": "高",
+        "mitigation": "给药前筛查患者AAV9中和抗体滴度"
+      },
+      {
+        "risk": "潜在脱靶编辑",
+        "level": "中",
+        "mitigation": "使用高保真nSpCas9-HF1变体并进行全面脱靶分析"
+      },
+      {
+        "risk": "载体基因组整合与插入突变",
+        "level": "低",
+        "mitigation": "使用非整合性AAV载体并监测长期基因组稳定性"
+      }
+    ],
+    "efficacy_risks": [
+      {
+        "risk": "体内编辑效率未达20%治疗阈值",
+        "level": "中",
+        "mitigation": "优化AAV衣壳、启动子和给药方案；准备LNP-mRNA备用递送方案"
+      },
+      {
+        "risk": "目标组织(如主动脉)转导效率不足",
+        "level": "中",
+        "mitigation": "考虑局部递送(如心导管)或使用组织特异性启动子"
+      },
+      {
+        "risk": "表观遗传沉默导致长期表达丢失",
+        "level": "低",
+        "mitigation": "使用抗沉默启动子并监测长期表达"
+      }
+    ],
+    "overall_risk_level": "中等",
+    "recommended_risk_mitigations": [
+      "临床前进行全面的毒理学研究",
+      "设计剂量递增临床试验",
+      "建立长期患者随访计划"
+    ]
+  }
+}
+
+5. 操作规则
+- 必须调用工具进行序列分析，不能仅凭 LLM 理解
+- 对于碱基编辑，优先检查 PAM 位点和 bystander bases
+- 遵循安全审查规则（禁止生殖系编辑、避免在 P53 附近设计等）

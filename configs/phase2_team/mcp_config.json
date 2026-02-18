@@ -1,0 +1,36 @@
+{
+  "mcpServers": {
+    "jina": {
+      "transport": "streamable-http",
+      "url": "https://mcp.jina.ai/v1",
+      "headers": {
+        "Authorization": "Bearer jina_b35345d44f0549f0bcbdb74506012b54XYwaGnqmUbC0t1hSVMX1Flvuji1H"
+      }
+    },
+    "cas_offinder": {
+      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "args": [
+        "/home/hpj/fenyiliu/cas-offinder/server.py"
+      ]
+    },
+    "pegfinder": {
+      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "args": [
+        "/home/hpj/fenyiliu/pegfinder-master/fastmcp_app.py"
+      ]
+    },
+    "base_editor_design_tool": {
+      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "args": [
+        "/home/hpj/fenyiliu/base-editor-design-tool-master/mcp_server.py"
+      ]
+    },
+      "crisporWebsite": {
+        "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+        "args": [
+          "/data/lulab_commonspace/sunyuhong/crisporWebsite/mcp_server.py"
+        ]
+      }
+
+  }
+}
