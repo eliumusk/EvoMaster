@@ -86,7 +86,7 @@ class Phase1Exp(BaseExp):
             self.logger.error(f"Failed to create biomni placeholder: {e}", exc_info=True)
             return False
 
-    def run(self, task_description: str, task_id: str = "exp_001") -> dict:
+    def run(self, task_description: str, task_id: str = "exp_001", **kwargs) -> dict:
         self.logger.info("Starting phase1_team execution")
         self.logger.info(f"Task: {task_description}")
 

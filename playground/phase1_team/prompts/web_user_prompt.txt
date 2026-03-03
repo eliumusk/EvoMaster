@@ -65,4 +65,4 @@ Rules:
 6) If coverage is insufficient, state gaps clearly and continue searching.
 7) 将来源中的研发阶段映射到统一枚举（Preclinical/Phase I/II/III/Approval），并在 evidence.snippet 中明确标注标准化阶段。
 
-Save JSON to `web.jsonl` (relative workspace) using bash or editor.
+Save JSON to `web.jsonl` (relative workspace) using bash or editor. After saving web.jsonl successfully, call the `finish` tool to complete your task.

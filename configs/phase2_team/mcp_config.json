@@ -8,29 +8,29 @@
       }
     },
     "cas_offinder": {
-      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "command": "/home/sunyuhong/anaconda3/bin/python",
       "args": [
-        "/home/hpj/fenyiliu/cas-offinder/server.py"
+        "/data/lulab_commonspace/sunyuhong/cas-offinder/server.py"
       ]
     },
     "pegfinder": {
-      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "command": "/home/sunyuhong/anaconda3/bin/python",
       "args": [
-        "/home/hpj/fenyiliu/pegfinder-master/fastmcp_app.py"
+        "/data/lulab_commonspace/sunyuhong/pegfinder-master/fastmcp_app.py"
       ]
     },
     "base_editor_design_tool": {
-      "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
+      "command": "/home/sunyuhong/anaconda3/bin/python",
       "args": [
-        "/home/hpj/fenyiliu/base-editor-design-tool-master/mcp_server.py"
+        "/data/lulab_commonspace/sunyuhong/base-editor-design-tool-master/mcp_server.py"
       ]
     },
-      "crisporWebsite": {
-        "command": "/home/hpj/miniconda3/envs/biomni_e1/bin/python",
-        "args": [
-          "/data/lulab_commonspace/sunyuhong/crisporWebsite/mcp_server.py"
-        ]
-      }
+    "crisporWebsite": {
+      "command": "/home/sunyuhong/anaconda3/bin/python",
+      "args": [
+        "/data/lulab_commonspace/sunyuhong/crisporWebsite/mcp_server.py"
+      ]
+    }
 
   }
 }

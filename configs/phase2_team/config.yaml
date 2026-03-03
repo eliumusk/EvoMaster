@@ -18,12 +18,13 @@ agents:
   strategy:
     llm: "openai"
     max_turns: 30
-    enable_tools: true
-    enable_skills: true
-    skills_include: ["gene-database", "clinvar-database", "ensembl-database"]
-    skills_exclude: ["biorxiv-database", "pubmed-database", "openalex-database"]
-    parallel_mcp_tools: true
-    max_parallel_mcp_tools: 4
+    tools:
+      builtin: ["*"]
+      mcp: "mcp_config.json"
+    skills:
+      - "gene-database"
+      - "clinvar-database"
+      - "ensembl-database"
     context:
       max_tokens: 140000
       truncation_strategy: "latest_half"
@@ -35,12 +36,13 @@ agents:
   reviewer:
     llm: "openai"
     max_turns: 30
-    enable_tools: true
-    enable_skills: true
-    skills_include: ["gene-database", "clinvar-database", "ensembl-database"]
-    skills_exclude: ["biorxiv-database", "pubmed-database", "openalex-database"]
-    parallel_mcp_tools: false
-    max_parallel_mcp_tools: 2
+    tools:
+      builtin: ["*"]
+      mcp: "mcp_config.json"
+    skills:
+      - "gene-database"
+      - "clinvar-database"
+      - "ensembl-database"
     context:
       max_tokens: 140000
       truncation_strategy: "latest_half"
@@ -48,17 +50,6 @@ agents:
       preserve_recent_turns: 5
     system_prompt_file: "prompts/review_system_prompt.txt"
     user_prompt_file: "prompts/review_user_prompt.txt"
-
-mcp:
-  config_file: "mcp_config.json"
-  enabled: true
-
-# ============================================
-# Skills 配置
-# ============================================
-skills:
-  enabled: true
-  skills_root: "/data/lulab_commonspace/sunyuhong/EvoMaster/evomaster/skills"
 
 
 session:
